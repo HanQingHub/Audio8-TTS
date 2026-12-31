@@ -10,7 +10,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,6 +41,23 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.sin
 import com.audio8.tts.ui.Audio8Actions
 import com.audio8.tts.ui.Audio8UiState
 import com.audio8.tts.ui.PlaybackTarget
@@ -258,38 +274,8 @@ fun rememberSmoothProgress(isPlaying: Boolean, positionMs: Long, durationMs: Lon
     }
 }
 
-private fun DrawScope.drawBracketFrame(color: Color) {
-    val leg = 10.dp.toPx()
-    val w = size.width
-    val h = size.height
-    val s = 1f
-    // Top-left
-    drawLine(color, Offset(0f, 0f), Offset(leg, 0f), strokeWidth = s)
-    drawLine(color, Offset(0f, 0f), Offset(0f, leg), strokeWidth = s)
-    // Top-right
-    drawLine(color, Offset(w - leg, 0f), Offset(w, 0f), strokeWidth = s)
-    drawLine(color, Offset(w, 0f), Offset(w, leg), strokeWidth = s)
-    // Bottom-left
-    drawLine(color, Offset(0f, h), Offset(leg, h), strokeWidth = s)
-    drawLine(color, Offset(0f, h - leg), Offset(0f, h), strokeWidth = s)
-    // Bottom-right
-    drawLine(color, Offset(w - leg, h), Offset(w, h), strokeWidth = s)
-    drawLine(color, Offset(w, h - leg), Offset(w, h), strokeWidth = s)
-}
-
-private fun DrawScope.drawBaselineTicks(color: Color, baselineY: Float) {
-    drawLine(color, Offset(0f, baselineY), Offset(size.width, baselineY), strokeWidth = 1f)
-    val ticks = 33
-    val tickColor = color.copy(alpha = (color.alpha * 0.7f).coerceIn(0f, 1f))
-    for (i in 0..ticks) {
-        val x = size.width * i / ticks
-        val tall = if (i % 4 == 0) 5.dp.toPx() else 2.5.dp.toPx()
-        drawLine(tickColor, Offset(x, baselineY - tall), Offset(x, baselineY + tall), strokeWidth = 1f)
-    }
-}
-
 // ---------------------------------------------------------------------------------------------
-// Studio wave stage
+// Studio wave stage (open, frameless; pure motion status orb + scrubbable waveform)
 // ---------------------------------------------------------------------------------------------
 
 @Composable
@@ -317,63 +303,107 @@ fun SynthWaveStage(
         SynthesisPhase.CANCELLED -> "已取消"
     }
 
-    val showRegenerate = state.resultReady && result != null && syn.text == result.text
     val durMs = if (state.playback.durationMs > 0L) state.playback.durationMs else (result?.durationMs ?: 0L)
+    val playingResult = state.playback.isPlaying && state.playback.target == PlaybackTarget.RESULT
     val rightReadout = when {
-        state.playback.isPlaying && state.playback.target == PlaybackTarget.RESULT && phase == SynthesisPhase.COMPLETED ->
+        playingResult && phase == SynthesisPhase.COMPLETED ->
             "${UiFormat.clock(state.playback.positionMs)} / ${UiFormat.clock(durMs)}"
-        phase.isActive -> "${syn.framesGenerated} 帧"
-        state.resultReady && result != null -> UiFormat.durationSec(result.durationMs, 2)
+        phase == SynthesisPhase.COMPLETED && state.playback.positionMs > 0L && durMs > 0L ->
+            "${UiFormat.clock(state.playback.positionMs)} / ${UiFormat.clock(durMs)}"
+        phase.isActive -> "${syn.framesGenerated}"
+        state.resultReady && result != null -> UiFormat.durationSec(result.durationMs, 1)
         else -> String.format(Locale.US, "%.1f kHz", state.settings.sampleRate / 1000.0)
     }
 
+    var scrubFraction by remember { androidx.compose.runtime.mutableStateOf<Float?>(null) }
+    val canScrub = phase == SynthesisPhase.COMPLETED && result != null && durMs > 0L
+
     Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().height(38.dp),
+            Modifier.fillMaxWidth().height(34.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                phaseLabel,
-                style = MonoType.label,
-                color = if (phase == SynthesisPhase.ERROR) c.danger else c.fg,
-                maxLines = 1,
+            StudioStatusOrb(
+                phase = phase,
+                level = syn.amplitudes.lastOrNull() ?: 0f,
+                modifier = Modifier
+                    .size(24.dp)
+                    .semantics { contentDescription = phaseLabel },
             )
             Spacer(Modifier.weight(1f))
-            if (showRegenerate && !phase.isActive) {
-                MonoTextButton(
-                    text = "重新生成",
-                    onClick = onRegenerate,
-                    enabled = state.canSynthesize,
-                    color = c.fgSecondary,
-                )
-            }
             Text(
                 text = rightReadout,
-                style = MonoType.monoSmall,
+                style = MonoType.monoSmall.copy(fontSize = 12.5.sp),
                 color = c.fgSecondary,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier
-                    .then(
-                        if (state.resultReady || phase == SynthesisPhase.ERROR) {
-                            Modifier.clickable(onClick = onOpenDetails)
-                        } else Modifier,
-                    )
-                    .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                modifier = Modifier.padding(horizontal = 6.dp),
             )
+            if (state.resultReady) {
+                MonoIconButton(
+                    icon = MonoIcons.Share,
+                    contentDescription = "分享音频",
+                    onClick = { if (!state.synthesis.phase.isActive) actions.onShareResult() },
+                    size = 34.dp,
+                    iconSize = 16.dp,
+                    tint = if (state.synthesis.phase.isActive) c.fgTertiary else c.fgSecondary,
+                )
+            }
+            if (state.resultReady || phase == SynthesisPhase.ERROR) {
+                MonoIconButton(
+                    icon = MonoIcons.More,
+                    contentDescription = "合成详情",
+                    onClick = onOpenDetails,
+                    size = 34.dp,
+                    iconSize = 17.dp,
+                    tint = c.fgSecondary,
+                )
+            }
         }
 
-        val bracketColor = c.fg.copy(alpha = 0.38f)
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(104.dp)
-                .drawBehind { drawBracketFrame(bracketColor) },
+                .height(112.dp)
+                .semantics {
+                    contentDescription = if (canScrub) "合成波形，点按或左右拖动跳转播放位置" else phaseLabel
+                }
+                .then(
+                    if (canScrub) {
+                        Modifier.pointerInput(phase, result?.audioPath) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                down.consume()
+                                var f = (down.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 0.995f)
+                                scrubFraction = f
+                                val startX = down.position.x
+                                var moved = false
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val ch = event.changes.firstOrNull { it.id == down.id }
+                                    if (ch == null || !ch.pressed) {
+                                        ch?.consume()
+                                        val finalF = f
+                                        scrubFraction = null
+                                        actions.onSeekPlayback(PlaybackTarget.RESULT, finalF)
+                                        break
+                                    }
+                                    if (abs(ch.position.x - startX) > 5.dp.toPx()) moved = true
+                                    if (moved) {
+                                        f = (ch.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 0.995f)
+                                        scrubFraction = f
+                                        ch.consume()
+                                    }
+                                }
+                            }
+                        }
+                    } else Modifier,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             val peaks = rememberWavPeaks(if (phase == SynthesisPhase.COMPLETED) result?.audioPath else null, 64)
-            val progress = rememberSmoothProgress(
-                isPlaying = state.playback.isPlaying && state.playback.target == PlaybackTarget.RESULT,
+            val baseProgress = rememberSmoothProgress(
+                isPlaying = playingResult,
                 positionMs = state.playback.positionMs,
                 durationMs = durMs,
             )
@@ -381,10 +411,38 @@ fun SynthWaveStage(
                 phase = phase,
                 amplitudes = syn.amplitudes,
                 peaks = peaks,
-                progress = progress,
+                progress = { scrubFraction ?: baseProgress() },
                 animationsEnabled = animationsEnabled,
                 fg = c.fg,
             )
+
+            val sf = scrubFraction
+            if (sf != null) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val bubbleW = 64.dp
+                    val rawX = maxWidth * sf - bubbleW / 2f
+                    val bx = rawX.coerceIn(0.dp, (maxWidth - bubbleW).coerceAtLeast(0.dp))
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset { IntOffset(bx.roundToPx(), -2.dp.roundToPx()) }
+                            .width(bubbleW)
+                            .height(26.dp)
+                            .clip(CircleShape)
+                            .background(c.fg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val ms = (durMs * sf).toLong()
+                        Text(
+                            text = UiFormat.clock(ms),
+                            style = MonoType.monoSmall,
+                            color = c.bg,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
         }
 
         if (phase == SynthesisPhase.ERROR) {
@@ -401,7 +459,16 @@ fun SynthWaveStage(
                     modifier = Modifier.weight(1f).clickable(onClick = onOpenDetails),
                 )
                 Spacer(Modifier.width(8.dp))
-                MonoTextButton("重试", onClick = { actions.onSynthesize() }, enabled = state.canSynthesize)
+                MonoIconButton(
+                    icon = MonoIcons.Refresh,
+                    contentDescription = "重试合成",
+                    onClick = { actions.onSynthesize() },
+                    enabled = state.canSynthesize,
+                    size = 38.dp,
+                    iconSize = 18.dp,
+                    tint = c.fg,
+                    filled = true,
+                )
             }
         }
     }
@@ -423,8 +490,6 @@ private fun WaveStageCanvas(
     val lastFrameNs = remember { mutableLongStateOf(0L) }
     val frameTick = remember { mutableLongStateOf(0L) }
 
-    // Reveal animation for the finished waveform: bars grow out of the baseline in a left-to-right
-    // cascade whenever a new result's peaks arrive (keyed on the peaks array identity).
     val reveal = remember { Animatable(1f) }
     LaunchedEffect(peaks, phase, animationsEnabled) {
         if (phase == SynthesisPhase.COMPLETED && animationsEnabled && peaks.isNotEmpty()) {
@@ -436,7 +501,7 @@ private fun WaveStageCanvas(
     }
 
     LaunchedEffect(amplitudes, phase) {
-        if (amplitudes.isNotEmpty() && (phase == SynthesisPhase.GENERATING || phase == SynthesisPhase.DECODING || phase.isActive)) {
+        if (amplitudes.isNotEmpty() && phase.isActive) {
             val n = minOf(barCount, amplitudes.size)
             for (i in 0 until barCount) {
                 val srcIdx = amplitudes.size - n + (i - (barCount - n))
@@ -456,15 +521,12 @@ private fun WaveStageCanvas(
             if (!animationsEnabled) {
                 kotlinx.coroutines.delay(120L)
             } else {
-                androidx.compose.runtime.withFrameNanos { now ->
-                    frameTick.longValue = now
-                }
+                androidx.compose.runtime.withFrameNanos { now -> frameTick.longValue = now }
             }
             val now = System.nanoTime()
             val dt = ((now - lastFrameNs.longValue).coerceIn(1_000_000L, 100_000_000L)) / 1_000_000_000f
             lastFrameNs.longValue = now
             val idleMs = (now - lastDataNs.longValue) / 1_000_000L
-            // Critically-damped exponential approach: fast attack, soft settle, zero wobble.
             val alpha = 1f - exp(-dt * 16f)
             for (i in 0 until barCount) {
                 val target = if (idleMs > 220L) targets[i] * 0.95f else targets[i]
@@ -476,49 +538,46 @@ private fun WaveStageCanvas(
     }
 
     val scanning = phase == SynthesisPhase.LOADING || phase == SynthesisPhase.PREPARING
-    val scanAnim = if (scanning && animationsEnabled) {
-        val tr = rememberInfiniteTransition(label = "scan")
-        tr.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(MonoMotion.scan, RepeatMode.Reverse),
-            label = "scanPos",
-        )
-    } else null
-    // Soft breathing pulse for the live-generation marker.
-    val pulse = if (animationsEnabled) {
-        val tr = rememberInfiniteTransition(label = "livePulse")
-        tr.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(durationMillis = 760, easing = LinearEasing), RepeatMode.Reverse),
-            label = "livePulseValue",
-        )
-    } else null
+    val tr = rememberInfiniteTransition(label = "stageMotion")
+    val scanPos by tr.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 1700, easing = LinearEasing)),
+        label = "scanPos",
+    )
+    val ambientPhase by tr.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 3600, easing = LinearEasing)),
+        label = "ambientPhase",
+    )
+    val pulse by tr.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 1200, easing = LinearEasing), RepeatMode.Restart),
+        label = "livePulseValue",
+    )
 
-    val baselineColor = fg.copy(alpha = 0.24f)
-    Canvas(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Canvas(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 12.dp)) {
         val w = size.width
         val h = size.height
         val cy = h / 2f
 
         if (phase == SynthesisPhase.COMPLETED && peaks.isNotEmpty()) {
-            drawBaselineTicks(baselineColor.copy(alpha = 0.16f), cy)
             val p = progress()
             val n = peaks.size
             val gap = w / n
-            val barW = (gap * 0.52f).coerceIn(2.dp.toPx(), 5.dp.toPx())
+            val barW = (gap * 0.56f).coerceIn(2.dp.toPx(), 5.dp.toPx())
+            val corner = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f)
             val maxBarH = h * 0.86f
-            val minBar = 2.dp.toPx()
+            val minBar = 2.5.dp.toPx()
             val rv = if (animationsEnabled) reveal.value else 1f
-            // Staggered rise: leading bars reach full height first, the tail fans in behind them.
             fun barHeight(i: Int): Float {
                 val stagger = (i.toFloat() / n.toFloat()) * 0.55f
-                val t = ((rv * (1f + 0.55f)) - stagger).coerceIn(0f, 1f)
+                val t = ((rv * 1.55f) - stagger).coerceIn(0f, 1f)
                 val eased = 1f - (1f - t) * (1f - t) * (1f - t)
                 return max(minBar, peaks[i] * maxBarH * eased)
             }
-            // Pass 1 — whole waveform, dimmed.
             for (i in 0 until n) {
                 val bh = barHeight(i)
                 val x = i * gap + (gap - barW) / 2f
@@ -526,11 +585,9 @@ private fun WaveStageCanvas(
                     color = fg.copy(alpha = 0.22f),
                     topLeft = Offset(x, cy - bh / 2f),
                     size = Size(barW, bh),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f),
+                    cornerRadius = corner,
                 )
             }
-            // Pass 2 — everything left of the playhead is drawn at full strength. Clipping the same
-            // bars instead of per-bar binary fill makes the playhead sweep across bars continuously.
             val playX = (w * p).coerceIn(0f, w)
             if (p > 0.0004f) {
                 clipRect(left = 0f, top = 0f, right = playX, bottom = h) {
@@ -541,95 +598,111 @@ private fun WaveStageCanvas(
                             color = fg,
                             topLeft = Offset(x, cy - bh / 2f),
                             size = Size(barW, bh),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f),
+                            cornerRadius = corner,
                         )
                     }
                 }
-            }
-            if (p > 0.001f) {
-                // Soft light spill around the playhead, then a hairline with faded ends and a knob.
                 val haloW = 18.dp.toPx()
-                drawRect(
+                drawRoundRect(
                     brush = Brush.horizontalGradient(
-                        colors = listOf(fg.copy(alpha = 0f), fg.copy(alpha = 0.10f), fg.copy(alpha = 0f)),
+                        colors = listOf(fg.copy(alpha = 0f), fg.copy(alpha = 0.12f), fg.copy(alpha = 0f)),
                         startX = playX - haloW,
                         endX = playX + haloW,
                     ),
-                    topLeft = Offset(playX - haloW, h * 0.05f),
-                    size = Size(haloW * 2f, h * 0.90f),
+                    topLeft = Offset(playX - haloW, h * 0.06f),
+                    size = Size(haloW * 2f, h * 0.88f),
+                    cornerRadius = corner,
                 )
                 drawLine(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(fg.copy(alpha = 0f), fg, fg, fg.copy(alpha = 0f)),
-                        startY = h * 0.04f,
-                        endY = h * 0.96f,
-                    ),
-                    start = Offset(playX, h * 0.04f),
-                    end = Offset(playX, h * 0.96f),
-                    strokeWidth = 1.5.dp.toPx(),
+                    color = fg,
+                    start = Offset(playX, h * 0.06f),
+                    end = Offset(playX, h * 0.94f),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
                 )
-                drawCircle(fg, radius = 2.4.dp.toPx(), center = Offset(playX, h * 0.045f))
+                drawCircle(fg, radius = 3.dp.toPx(), center = Offset(playX, h * 0.06f))
             }
             return@Canvas
         }
 
-        drawBaselineTicks(baselineColor, cy)
-
         when {
             scanning -> {
-                // Three trailing bands give the scan a comet-like smear instead of a lone block.
-                val bandW = 56.dp.toPx()
-                val travel = w + bandW
-                val base = scanAnim?.value ?: 0.5f
-                for (k in 0..2) {
-                    val pp = base - k * 0.06f
-                    val left = pp * travel - bandW
-                    val bw = bandW * (1f - k * 0.18f)
-                    val a = 0.95f * (1f - k * 0.36f)
-                    val brush = Brush.horizontalGradient(
-                        colors = listOf(fg.copy(alpha = 0f), fg.copy(alpha = a), fg.copy(alpha = 0f)),
-                        startX = left,
-                        endX = left + bw,
+                // Traveling wave packet on a soft dot bed (all round caps, zero sharp bands).
+                val u = if (animationsEnabled) (scanPos % 1f) * 1.5f - 0.25f else 0.5f
+                val n = 56
+                val gap = w / n
+                val bw = (gap * 0.44f).coerceIn(2.dp.toPx(), 4.dp.toPx())
+                val corner = androidx.compose.ui.geometry.CornerRadius(bw / 2f, bw / 2f)
+                for (i in 0 until n) {
+                    val pos = i.toFloat() / (n - 1)
+                    val d = (pos - u) / 0.13f
+                    val env = exp(-d * d)
+                    val bh = (3.dp.toPx() + h * 0.62f * env).coerceAtLeast(3.dp.toPx())
+                    val x = i * gap + (gap - bw) / 2f
+                    drawRoundRect(
+                        color = fg.copy(alpha = (0.16f + 0.78f * env).coerceIn(0f, 1f)),
+                        topLeft = Offset(x, cy - bh / 2f),
+                        size = Size(bw, bh),
+                        cornerRadius = corner,
                     )
-                    drawRect(brush, topLeft = Offset(left, cy - 1.dp.toPx()), size = Size(bw, 2.dp.toPx()))
                 }
             }
             phase == SynthesisPhase.GENERATING || phase == SynthesisPhase.DECODING -> {
                 val tick = frameTick.longValue
                 if (!animationsEnabled) {
-                    // Static honest readout of latest real amplitudes when animations disabled.
                     val n = minOf(barCount, amplitudes.size)
                     for (i in 0 until n) {
                         display[barCount - n + i] = amplitudes[amplitudes.size - n + i].coerceIn(0f, 1f)
                     }
                 }
                 val gap = w / barCount
-                val barW = (gap * 0.55f).coerceIn(1.8.dp.toPx(), 2.8.dp.toPx())
+                val barW = (gap * 0.56f).coerceIn(2.dp.toPx(), 4.dp.toPx())
+                val corner = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f)
                 val maxBarH = h * 0.86f
                 var newest = -1
                 for (i in 0 until barCount) {
                     val v = display[i]
                     if (v > 0.01f) newest = i
-                    val bh = max(2.dp.toPx(), v * maxBarH)
+                    val bh = max(3.dp.toPx(), v * maxBarH)
                     val x = i * gap + (gap - barW) / 2f
-                    val alpha = 0.28f + 0.72f * (i.toFloat() / (barCount - 1))
+                    val alpha = 0.26f + 0.74f * (i.toFloat() / (barCount - 1))
                     drawRoundRect(
                         color = fg.copy(alpha = alpha),
                         topLeft = Offset(x, cy - bh / 2f),
                         size = Size(barW, bh),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f),
+                        cornerRadius = corner,
                     )
                 }
-                // Leading-edge dot hovering over the newest sample, breathing while audio streams in.
+                // Leading ripple ring + live dot (pure circles, no square marker).
                 if (newest >= 0) {
-                    val nx = newest * gap + gap / 2f
-                    val pa = 0.45f + 0.55f * (pulse?.value ?: 1f)
-                    drawCircle(fg.copy(alpha = pa), radius = 1.8.dp.toPx(), center = Offset(nx.coerceAtMost(w - 2.dp.toPx()), 5.dp.toPx()))
+                    val nx = (newest * gap + gap / 2f).coerceAtMost(w - 4.dp.toPx())
+                    val v = display[newest]
+                    val ny = (cy - (v * maxBarH) / 2f - 6.dp.toPx()).coerceAtLeast(5.dp.toPx())
+                    val rr = pulse
+                    drawCircle(fg.copy(alpha = (1f - rr) * 0.45f), radius = (3.dp.toPx() + rr * 11.dp.toPx()), center = Offset(nx, ny), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx()))
+                    drawCircle(fg, radius = 3.dp.toPx(), center = Offset(nx, ny))
                 }
-                // Latest position marker square, gently pulsing.
-                val markerX = w - barW
-                val ma = 0.35f + 0.65f * (pulse?.value ?: 1f)
-                drawRect(fg.copy(alpha = ma), topLeft = Offset(markerX, 4.dp.toPx()), size = Size(barW, barW))
+            }
+            else -> {
+                // Idle / cancelled / error standby: quiet breathing wave of tiny capsules.
+                val n = 56
+                val gap = w / n
+                val bw = (gap * 0.36f).coerceIn(2.dp.toPx(), 3.5.dp.toPx())
+                val corner = androidx.compose.ui.geometry.CornerRadius(bw / 2f, bw / 2f)
+                val t = if (animationsEnabled) ambientPhase * 2f * Math.PI.toFloat() else 0f
+                for (i in 0 until n) {
+                    val pos = i.toFloat() / (n - 1)
+                    val wv = sin(t - pos * 4.5f)
+                    val env = wv * wv
+                    val bh = 3.dp.toPx() + env * h * 0.10f
+                    val x = i * gap + (gap - bw) / 2f
+                    drawRoundRect(
+                        color = fg.copy(alpha = 0.14f + 0.16f * env),
+                        topLeft = Offset(x, cy - bh / 2f),
+                        size = Size(bw, bh),
+                        cornerRadius = corner,
+                    )
+                }
             }
         }
     }
@@ -647,18 +720,16 @@ fun RecordingWaveform(
 ) {
     val c = LocalMonoColors.current
     val animationsEnabled = LocalAnimationsEnabled.current
-    val count = 40
+    val count = 44
     val targets = remember { FloatArray(count) }
     val display = remember { FloatArray(count) }
     val frameTick = remember { mutableLongStateOf(0L) }
-    // Peak hold: the highest recent level, slowly decaying, drawn as a hairline above the bars.
     var heldPeak by remember { mutableFloatStateOf(0f) }
     var peakHoldNs by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(level) {
         if (active) {
             for (i in 0 until count - 1) targets[i] = targets[i + 1]
-            // Gentle compression so quiet syllables stay visible without clipping loud ones.
             val shaped = level.coerceIn(0f, 1f).pow(0.8f)
             targets[count - 1] = shaped
             val now = System.nanoTime()
@@ -695,24 +766,29 @@ fun RecordingWaveform(
         val w = size.width
         val h = size.height
         val cy = h / 2f
-        val minBar = 2.dp.toPx()
-        // Center hairline + symmetric tick marks.
-        drawLine(c.hairlineStrong, Offset(0f, cy), Offset(w, cy), strokeWidth = 1f)
+        val minBar = 3.dp.toPx()
         val tick = frameTick.longValue
         val gap = w / count
-        val barW = (gap * 0.44f).coerceIn(2.dp.toPx(), 3.5.dp.toPx())
-        val maxBarH = h * 0.92f
+        val barW = (gap * 0.52f).coerceIn(2.5.dp.toPx(), 4.dp.toPx())
+        val corner = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f)
+        val maxBarH = h * 0.86f
+
+        // Soft dot baseline (no ruler line).
+        for (i in 0 until count) {
+            val dx = i * gap + gap / 2f
+            drawCircle(c.fg.copy(alpha = 0.14f), radius = 1.1.dp.toPx(), center = Offset(dx, cy))
+        }
+
         for (i in 0 until count) {
             val v = display[i]
-            // Soft mirrored reflection underneath (very faint) adds depth without color.
-            val reflH = max(0f, v * maxBarH * 0.22f)
+            val reflH = max(0f, v * maxBarH * 0.20f)
             if (reflH > minBar) {
                 val x = i * gap + (gap - barW) / 2f
                 drawRoundRect(
                     color = c.fg.copy(alpha = 0.10f),
-                    topLeft = Offset(x, cy + (max(minBar, v * maxBarH) / 2f) + 1.5.dp.toPx()),
+                    topLeft = Offset(x, cy + (max(minBar, v * maxBarH) / 2f) + 2.dp.toPx()),
                     size = Size(barW, reflH),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f),
+                    cornerRadius = corner,
                 )
             }
             val bh = max(minBar, v * maxBarH)
@@ -721,32 +797,24 @@ fun RecordingWaveform(
                 color = c.fg.copy(alpha = 0.30f + 0.70f * (i.toFloat() / (count - 1))),
                 topLeft = Offset(x, cy - bh / 2f),
                 size = Size(barW, bh),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f),
+                cornerRadius = corner,
             )
         }
-        // Live level marker on the newest sample: a small dot that rides the wave's leading edge.
         if (active) {
             val headH = max(minBar, display[count - 1] * maxBarH)
             val hx = (count - 1) * gap + gap / 2f
-            drawCircle(c.fg, radius = 2.dp.toPx(), center = Offset(hx.coerceAtMost(w - 2.dp.toPx()), cy - headH / 2f - 5.dp.toPx()))
+            drawCircle(c.fg, radius = 2.6.dp.toPx(), center = Offset(hx.coerceAtMost(w - 3.dp.toPx()), cy - headH / 2f - 6.dp.toPx()))
         }
-        // Peak-hold hairline with faded ends.
         if (heldPeak > 0.06f) {
-            val peakY = (cy - heldPeak * maxBarH / 2f).coerceAtLeast(1.dp.toPx())
-            drawLine(
-                brush = Brush.horizontalGradient(
-                    listOf(c.fg.copy(alpha = 0f), c.fg.copy(alpha = 0.45f), c.fg.copy(alpha = 0.45f), c.fg.copy(alpha = 0f)),
-                ),
-                start = Offset(0f, peakY),
-                end = Offset(w, peakY),
-                strokeWidth = 1f,
-            )
+            val peakY = (cy - heldPeak * maxBarH / 2f).coerceAtLeast(2.dp.toPx())
+            val hx = (count - 1) * gap + gap / 2f
+            drawCircle(c.fg.copy(alpha = 0.28f), radius = 3.6.dp.toPx(), center = Offset(hx.coerceAtMost(w - 4.dp.toPx()), peakY))
         }
     }
 }
 
 // ---------------------------------------------------------------------------------------------
-// Compact static preview waveform (clone draft / voice preview)
+// Compact static preview waveform (clone draft / voice preview) — open, supports tap-to-seek
 // ---------------------------------------------------------------------------------------------
 
 @Composable
@@ -758,12 +826,13 @@ fun PreviewWaveform(
     modifier: Modifier = Modifier,
     buckets: Int = 56,
     playingColor: Color = LocalMonoColors.current.fg,
+    height: Dp = 56.dp,
+    onSeek: ((Float) -> Unit)? = null,
 ) {
     val c = LocalMonoColors.current
     val animationsEnabled = LocalAnimationsEnabled.current
     val peaks = rememberWavPeaks(audioPath, buckets)
     val progress = rememberSmoothProgress(isPlaying, positionMs, durationMs)
-    // Bars breathe up from the baseline when audio data arrives (not when it is empty).
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(audioPath, peaks, animationsEnabled) {
         if (peaks.any { it > 0f }) {
@@ -777,17 +846,37 @@ fun PreviewWaveform(
             reveal.snapTo(1f)
         }
     }
-    Canvas(modifier.fillMaxWidth().height(44.dp)) {
+
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .then(
+                if (onSeek != null) {
+                    Modifier
+                        .semantics { contentDescription = "试听波形，点按跳转播放位置" }
+                        .pointerInput(audioPath, durationMs) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                down.consume()
+                                val f = (down.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 0.995f)
+                                onSeek(f)
+                            }
+                        }
+                } else Modifier,
+            ),
+    ) {
         val w = size.width
         val h = size.height
         val cy = h / 2f
         val n = buckets
         val gap = w / n
-        val barW = (gap * 0.5f).coerceIn(1.5.dp.toPx(), 3.5.dp.toPx())
+        val barW = (gap * 0.54f).coerceIn(1.8.dp.toPx(), 4.dp.toPx())
+        val corner = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f)
         val p = progress()
         val playX = w * p
         val rv = if (animationsEnabled) reveal.value else 1f
-        val minBar = 2.dp.toPx()
+        val minBar = 2.5.dp.toPx()
         fun barHeight(i: Int): Float {
             val stagger = (i.toFloat() / n) * 0.5f
             val t = ((rv * 1.5f) - stagger).coerceIn(0f, 1f)
@@ -799,10 +888,10 @@ fun PreviewWaveform(
             val bh = barHeight(i)
             val x = i * gap + (gap - barW) / 2f
             drawRoundRect(
-                color = c.fg.copy(alpha = 0.22f),
+                color = c.fg.copy(alpha = 0.20f),
                 topLeft = Offset(x, cy - bh / 2f),
                 size = Size(barW, bh),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f),
+                cornerRadius = corner,
             )
         }
         if (p > 0.0005f) {
@@ -814,19 +903,18 @@ fun PreviewWaveform(
                         color = playingColor,
                         topLeft = Offset(x, cy - bh / 2f),
                         size = Size(barW, bh),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f),
+                        cornerRadius = corner,
                     )
                 }
             }
-            if (isPlaying) {
-                drawLine(
-                    color = playingColor,
-                    start = Offset(playX, h * 0.06f),
-                    end = Offset(playX, h * 0.94f),
-                    strokeWidth = 1.2.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
+            drawLine(
+                color = playingColor,
+                start = Offset(playX, h * 0.08f),
+                end = Offset(playX, h * 0.92f),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+            drawCircle(playingColor, radius = 2.8.dp.toPx(), center = Offset(playX, h * 0.08f))
         }
     }
 }

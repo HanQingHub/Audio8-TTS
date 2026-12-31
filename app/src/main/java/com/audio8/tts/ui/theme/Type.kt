@@ -49,6 +49,27 @@ object MonoType {
         lineHeight = 20.sp,
         letterSpacing = 0.sp,
     )
+    val button = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        letterSpacing = 0.3.sp,
+    )
+    val buttonStrong = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.5.sp,
+        lineHeight = 21.sp,
+        letterSpacing = 0.6.sp,
+    )
+    val editorBody = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 17.sp,
+        lineHeight = 27.sp,
+        letterSpacing = 0.sp,
+    )
     val meta = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,

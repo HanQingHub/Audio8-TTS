@@ -38,24 +38,30 @@ object MonoEasing {
 
     /** Gentle in-out for cross-fades and colour sweeps. */
     val gentle = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+
+    /** Liquid silk deceleration: effortless start, long cushioned landing (for page/panel morphs). */
+    val silky = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+    /** Symmetric liquid in-out for position / morph transitions. */
+    val silkyInOut = CubicBezierEasing(0.45f, 0f, 0.15f, 1f)
 }
 
 object MonoMotion {
-    val press = tween<Float>(durationMillis = 90, easing = LinearEasing)
-    val pressFloat = tween<Float>(durationMillis = 90, easing = LinearEasing)
-    val fast = tween<Float>(durationMillis = 160, easing = MonoEasing.standard)
-    val fastColor = tween<Color>(durationMillis = 160, easing = MonoEasing.gentle)
-    val fastDp = tween<Dp>(durationMillis = 160, easing = MonoEasing.standard)
-    val crossfade = tween<Float>(durationMillis = 200, easing = MonoEasing.gentle)
-    val enter = tween<Float>(durationMillis = 280, easing = MonoEasing.emphasizedDecel)
-    val exit = tween<Float>(durationMillis = 170, easing = MonoEasing.emphasizedAccel)
-    val tabSwitch = tween<Float>(durationMillis = 300, easing = MonoEasing.emphasizedDecel)
-    val tabSwitchOffset = tween<IntOffset>(durationMillis = 300, easing = MonoEasing.emphasizedDecel)
-    val enterOffset = tween<IntOffset>(durationMillis = 280, easing = MonoEasing.emphasizedDecel)
-    val exitOffset = tween<IntOffset>(durationMillis = 170, easing = MonoEasing.emphasizedAccel)
-    val reveal = tween<Float>(durationMillis = 560, easing = MonoEasing.emphasizedDecel)
-    val expandSize = tween<IntSize>(durationMillis = 240, easing = MonoEasing.emphasizedDecel)
-    val slideOffset = tween<IntOffset>(durationMillis = 260, easing = MonoEasing.emphasizedDecel)
+    val press = tween<Float>(durationMillis = 110, easing = MonoEasing.silky)
+    val pressFloat = tween<Float>(durationMillis = 110, easing = MonoEasing.silky)
+    val fast = tween<Float>(durationMillis = 200, easing = MonoEasing.silky)
+    val fastColor = tween<Color>(durationMillis = 240, easing = MonoEasing.silkyInOut)
+    val fastDp = tween<Dp>(durationMillis = 200, easing = MonoEasing.silky)
+    val crossfade = tween<Float>(durationMillis = 260, easing = MonoEasing.silkyInOut)
+    val enter = tween<Float>(durationMillis = 380, easing = MonoEasing.silky)
+    val exit = tween<Float>(durationMillis = 200, easing = MonoEasing.silkyInOut)
+    val tabSwitch = tween<Float>(durationMillis = 360, easing = MonoEasing.silky)
+    val tabSwitchOffset = tween<IntOffset>(durationMillis = 380, easing = MonoEasing.silky)
+    val enterOffset = tween<IntOffset>(durationMillis = 360, easing = MonoEasing.silky)
+    val exitOffset = tween<IntOffset>(durationMillis = 200, easing = MonoEasing.silkyInOut)
+    val reveal = tween<Float>(durationMillis = 680, easing = MonoEasing.silky)
+    val expandSize = tween<IntSize>(durationMillis = 340, easing = MonoEasing.silky)
+    val slideOffset = tween<IntOffset>(durationMillis = 360, easing = MonoEasing.silky)
     val sweepFast = tween<Float>(durationMillis = 900, easing = LinearEasing)
     val sweep = tween<Float>(durationMillis = 1300, easing = LinearEasing)
     val scan = tween<Float>(durationMillis = 1350, easing = LinearEasing)
@@ -84,6 +90,22 @@ object MonoMotion {
 
     /** Soft, slow spring for breathing / floating accents. */
     val drift = spring<Float>(dampingRatio = 0.9f, stiffness = 120f, visibilityThreshold = 0.001f)
+
+    /** Liquid-smooth spring for sliders, pill thumbs and morphing curves (barely any overshoot). */
+    val liquid = spring<Float>(dampingRatio = 0.86f, stiffness = 360f, visibilityThreshold = 0.001f)
+
+    /** Pill-thumb / tab indicator glide: silky follow, soft settle, never rubbery. */
+    val glideOffset = spring<IntOffset>(
+        dampingRatio = 0.86f,
+        stiffness = 380f,
+        visibilityThreshold = IntOffset(1, 1),
+    )
+
+    /** Press-in spring (quick, crisp). */
+    val pressIn = spring<Float>(dampingRatio = 0.92f, stiffness = 900f, visibilityThreshold = 0.001f)
+
+    /** Size spring for primary circular buttons growing/shrinking with state. */
+    val sizeSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 420f, visibilityThreshold = 0.001f)
 
     val softSpring: Float = Spring.DampingRatioMediumBouncy
 }

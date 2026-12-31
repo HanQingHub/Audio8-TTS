@@ -2,6 +2,7 @@ package com.audio8.tts.ui
 
 import com.audio8.tts.audio.ReferenceQuality
 import com.audio8.tts.audio.TonePreset
+import com.audio8.tts.update.UpdatePolicy
 
 /**
  * Audio8 UI contract — the only surface the controller needs to drive the Compose layer.
@@ -404,6 +405,45 @@ data class UiMessage(
 )
 
 // ---------------------------------------------------------------------------------------------
+// App updates (ported from PaperLens: check → available → downloading → ready → install)
+// ---------------------------------------------------------------------------------------------
+
+/** Lifecycle of an in-app update. Mirrors PaperLens' updater phases. */
+enum class UpdatePhase { IDLE, CHECKING, AVAILABLE, DOWNLOADING, READY, ERROR }
+
+/** The release currently offered by the update channel. [notes] is the raw release body (markdown). */
+data class UpdateInfo(
+    val version: String,
+    val notes: String? = null,
+    val publishedAt: String? = null,
+    val apkName: String,
+    val apkUrl: String,
+    val sizeBytes: Long? = null,
+    val sha256: String? = null
+)
+
+data class UpdateState(
+    val phase: UpdatePhase = UpdatePhase.IDLE,
+    val policy: UpdatePolicy = UpdatePolicy.ASK,
+    val currentVersion: String = Audio8AppInfo.VERSION_NAME,
+    val update: UpdateInfo? = null,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long? = null,
+    val speedBytesPerSec: Double = 0.0,
+    val etaSeconds: Long? = null,
+    val error: String? = null,
+    val lastCheckAtEpochMs: Long? = null,
+    /** Whether the bottom-sheet update panel is visible. */
+    val sheetOpen: Boolean = false,
+    /** True when Android allows this app to install packages (REQUEST_INSTALL_PACKAGES granted). */
+    val canInstallPackages: Boolean = false
+) {
+    /** 0f..1f download fraction, or null while the total size is unknown. */
+    val progress: Float?
+        get() = totalBytes?.takeIf { it > 0L }?.let { (downloadedBytes.toFloat() / it).coerceIn(0f, 1f) }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Advanced settings
 // ---------------------------------------------------------------------------------------------
 
@@ -581,6 +621,8 @@ data class Audio8UiState(
     val storageUsage: StorageUsage = StorageUsage(),
     val benchmark: BenchmarkState = BenchmarkState(),
     val config: ConfigTransferState = ConfigTransferState(),
+    /** In-app update channel: policy, phase and download progress. */
+    val update: UpdateState = UpdateState(),
     /** True after the 7-tap version gesture succeeded; persisted by the controller. */
     val advancedUnlocked: Boolean = false,
     /** Whether the advanced overlay is open. Only effective when [advancedUnlocked] is true. */
@@ -686,6 +728,8 @@ data class Audio8Actions(
     val onSynthesize: () -> Unit = {},
     val onCancelSynthesis: () -> Unit = {},
     val onToggleResultPlayback: () -> Unit = {},
+    /** Seek a file-backed playback target ([fraction] in 0..1) and start playing from there. */
+    val onSeekPlayback: (target: PlaybackTarget, fraction: Float) -> Unit = { _, _ -> },
     val onExportResultWav: () -> Unit = {},
     val onShareResult: () -> Unit = {},
 
@@ -764,5 +808,18 @@ data class Audio8Actions(
     val onSeedChange: (Long) -> Unit = {},
     val onChunkFramesChange: (Int) -> Unit = {},
     val onStreamingChange: (Boolean) -> Unit = {},
-    val onMaxFramesChange: (Int) -> Unit = {}
+    val onMaxFramesChange: (Int) -> Unit = {},
+
+    // App updates
+    /** Persist the device-level update policy (ask / auto / off). */
+    val onSetUpdatePolicy: (UpdatePolicy) -> Unit = {},
+    /** Manual check; reports up-to-date inline and failures through the global message bar. */
+    val onCheckUpdate: () -> Unit = {},
+    /** Download (or resume) the offered release. */
+    val onDownloadUpdate: () -> Unit = {},
+    val onCancelUpdateDownload: () -> Unit = {},
+    /** Launch the system installer (or the unknown-sources permission page first). */
+    val onInstallUpdate: () -> Unit = {},
+    val onOpenUpdateSheet: () -> Unit = {},
+    val onCloseUpdateSheet: () -> Unit = {}
 )

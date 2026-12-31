@@ -1,6 +1,12 @@
 package com.audio8.tts.ui.settings
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import kotlin.math.sin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,14 +64,22 @@ val PRIVACY_FULL_FACTS: List<String> = PRIVACY_FACTS + listOf(
 fun BrandWaveMark(modifier: Modifier = Modifier) {
     val c = LocalMonoColors.current
     val heights = floatArrayOf(0.24f, 0.46f, 0.82f, 0.50f, 1.0f, 0.50f, 0.82f, 0.46f, 0.24f)
+    val tr = rememberInfiniteTransition(label = "brandWave")
+    val phase by tr.animateFloat(
+        initialValue = 0f,
+        targetValue = (Math.PI * 2.0).toFloat(),
+        animationSpec = infiniteRepeatable(tween(3600, easing = LinearEasing)),
+        label = "brandWavePhase",
+    )
     Canvas(modifier) {
         val w = size.width
         val h = size.height
         val step = w / (heights.size + 1)
-        val barW = 2.4.dp.toPx()
+        val barW = 2.6.dp.toPx()
         heights.forEachIndexed { i, f ->
             val x = step * (i + 1)
-            val bh = (h * f).coerceAtLeast(barW)
+            val breathe = 0.82f + 0.18f * sin(phase - i * 0.42f)
+            val bh = (h * f * breathe).coerceAtLeast(barW)
             drawLine(
                 color = c.fg,
                 start = Offset(x, (h - bh) / 2f),
@@ -104,8 +118,7 @@ fun PrivacyGate(
             Spacer(Modifier.height(8.dp))
             Text("你的声音，留在本机。", style = MonoType.body.copy(fontSize = 17.sp), color = c.fgSecondary)
 
-            Spacer(Modifier.height(32.dp))
-            MonoHairline(color = c.hairlineStrong)
+            Spacer(Modifier.height(24.dp))
             PRIVACY_FACTS.forEachIndexed { idx, fact ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 15.dp)) {
                     Text(
@@ -121,7 +134,6 @@ fun PrivacyGate(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                MonoHairline(color = c.hairline)
             }
 
             Spacer(Modifier.weight(1f))
@@ -129,7 +141,7 @@ fun PrivacyGate(
                 Modifier.fillMaxWidth().padding(bottom = 6.dp),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
             ) {
-                MonoTextButton("详细隐私说明 ›", onClick = { showDetail = true }, color = c.fgSecondary)
+                MonoTextButton("详细隐私说明", onClick = { showDetail = true }, color = c.fgSecondary)
             }
             MonoPrimaryButton(
                 text = "同意并继续",
@@ -152,7 +164,6 @@ fun PrivacyGate(
 fun PrivacyFullSheet(onDismiss: () -> Unit) {
     val c = LocalMonoColors.current
     MonoSheet(title = "隐私说明", onDismiss = onDismiss) {
-        MonoHairline()
         PRIVACY_FULL_FACTS.forEachIndexed { idx, fact ->
             Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
                 Text(
@@ -165,7 +176,6 @@ fun PrivacyFullSheet(onDismiss: () -> Unit) {
                     Text(fact, style = MonoType.body.copy(fontSize = 14.sp, lineHeight = 22.sp), color = c.fg)
                 }
             }
-            MonoHairline()
         }
         Spacer(Modifier.height(16.dp))
         Text(

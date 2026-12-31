@@ -1,6 +1,17 @@
 package com.audio8.tts.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.audio8.tts.ui.components.monoClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,6 +66,7 @@ import com.audio8.tts.ui.components.monoPlainClickable
 import com.audio8.tts.ui.theme.LocalMonoColors
 import com.audio8.tts.ui.theme.MonoTheme
 import com.audio8.tts.ui.theme.MonoType
+import com.audio8.tts.ui.theme.MonoMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -131,12 +143,11 @@ fun SettingsScreen(
                     .padding(bottom = 28.dp),
             ) {
                 MonoSectionHeader("通用")
-                MonoHairline(color = c.hairlineStrong)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 64.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("外观", style = MonoType.body, color = c.fg, modifier = Modifier.weight(1f))
+                    Text("外观", style = MonoType.bodyMedium, color = c.fg, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(12.dp))
                     MonoSegmented(
                         options = listOf("跟随系统", "浅色", "深色"),
@@ -146,17 +157,15 @@ fun SettingsScreen(
                         modifier = Modifier.selectableGroup(),
                     )
                 }
-                MonoHairline()
                 MonoSettingRow(
                     label = "仅 Wi-Fi 下载",
-                    hairline = true,
+                    hairline = false,
                     trailing = {
                         MonoSwitch(state.wifiOnly, actions.onWifiOnlyChange, contentDescription = "仅 Wi-Fi 下载")
                     },
                 )
 
                 MonoSectionHeader("模型与隐私")
-                MonoHairline(color = c.hairlineStrong)
                 MonoSettingRow(
                     label = "模型管理",
                     value = state.currentModel.shortName,
@@ -173,13 +182,17 @@ fun SettingsScreen(
                     label = "隐私说明",
                     onClick = { privacyVisible = true },
                     showChevron = true,
-                    hairline = true,
+                    hairline = false,
+                )
+
+                com.audio8.tts.ui.update.UpdateSettingsSection(
+                    update = state.update,
+                    actions = actions,
                 )
 
                 if (state.advancedUnlocked) {
                     MonoSectionHeader("引擎")
-                    MonoHairline(color = c.hairlineStrong)
-                    MonoSettingRow(
+                        MonoSettingRow(
                         label = "高级参数",
                         value = if (state.pendingReload) "待重载" else null,
                         onClick = { actions.onOpenAdvanced() },
@@ -188,33 +201,42 @@ fun SettingsScreen(
                 }
 
                 MonoSectionHeader("关于")
-                MonoHairline(color = c.hairlineStrong)
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .monoPlainClickable(onClickLabel = "版本号", onClick = onVersionTap),
+                        .monoClickable(shape = RoundedCornerShape(22.dp), pressOverlay = false, scaleOnPress = 0.99f, onClickLabel = "版本号", onClick = onVersionTap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("版本", style = MonoType.body, color = c.fg, modifier = Modifier.weight(1f))
-                    if (!state.advancedUnlocked && tapCount >= 3) {
-                        Text(
-                            "再点 ${Audio8AppInfo.TAPS_TO_UNLOCK - tapCount} 次",
-                            style = MonoType.monoSmall,
-                            color = c.fgSecondary,
-                            maxLines = 1,
-                        )
-                    } else {
-                        Text(
-                            Audio8AppInfo.VERSION_NAME,
-                            style = MonoType.mono,
-                            color = c.fgSecondary,
-                            maxLines = 1,
-                        )
+                    Text("版本", style = MonoType.bodyMedium, color = c.fg, modifier = Modifier.weight(1f))
+                    Text(
+                        Audio8AppInfo.VERSION_NAME,
+                        style = MonoType.mono,
+                        color = c.fgSecondary,
+                        maxLines = 1,
+                    )
+                    AnimatedVisibility(
+                        visible = !state.advancedUnlocked && tapCount > 0,
+                        enter = fadeIn(MonoMotion.fast) + expandHorizontally(MonoMotion.expandSize),
+                        exit = fadeOut(MonoMotion.fast) + shrinkHorizontally(MonoMotion.expandSize),
+                    ) {
+                        Row(
+                            Modifier.padding(start = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            repeat(Audio8AppInfo.TAPS_TO_UNLOCK) { i ->
+                                val dotColor by animateColorAsState(
+                                    targetValue = if (i < tapCount) c.fg else c.tonalStrong,
+                                    animationSpec = MonoMotion.fastColor,
+                                    label = "unlockDot$i",
+                                )
+                                Box(Modifier.size(5.dp).clip(CircleShape).background(dotColor))
+                            }
+                        }
                     }
                     Spacer(Modifier.width(8.dp))
                 }
-                MonoHairline()
                 MonoFactRow("0.1B 许可", "Community License v1.0", monoValue = false, valueColor = c.fgSecondary)
                 MonoFactRow("0.6B 许可", "Apache 2.0", monoValue = false, valueColor = c.fgSecondary)
                 MonoSettingRow(
@@ -259,8 +281,7 @@ private fun LicenseSheet(onDismiss: () -> Unit) {
             )
         }
         Spacer(Modifier.height(18.dp))
-        MonoHairline()
-        Spacer(Modifier.height(12.dp))
+
         Text("0.6B 模型权重", style = MonoType.label, color = c.fg)
         Text("Apache License 2.0", style = MonoType.meta, color = c.fgSecondary, modifier = Modifier.padding(top = 2.dp))
     }

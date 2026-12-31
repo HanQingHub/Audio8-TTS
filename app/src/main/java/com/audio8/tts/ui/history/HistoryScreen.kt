@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.audio8.tts.ui.theme.MonoMotion
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,7 +82,13 @@ fun HistoryScreen(
                 large = true,
                 actions = {
                     if (state.history.isNotEmpty()) {
-                        MonoTextButton("清空", onClick = { showClearConfirm = true })
+                        MonoIconButton(
+                            icon = MonoIcons.Trash,
+                            contentDescription = "清空历史",
+                            onClick = { showClearConfirm = true },
+                            tint = c.fgSecondary,
+                            iconSize = 19.dp,
+                        )
                     }
                     MonoIconButton(
                         icon = MonoIcons.Settings,
@@ -106,64 +116,65 @@ fun HistoryScreen(
                         val playable = entry.status == HistoryStatus.COMPLETED && !entry.audioPath.isNullOrBlank()
 
                         Column(Modifier.animateItem()) {
+                            val rowShape = RoundedCornerShape(26.dp)
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 76.dp)
+                                    .padding(horizontal = 14.dp, vertical = 2.dp)
+                                    .clip(rowShape)
+                                    .heightIn(min = 72.dp)
                                     .monoClickable(
-                                        shape = androidx.compose.ui.graphics.RectangleShape,
+                                        shape = rowShape,
+                                        pressOverlay = false,
+                                        scaleOnPress = 0.985f,
                                         onClickLabel = "查看历史详情",
                                         onClick = { detailId = entry.id },
                                     )
-                                    .padding(start = 20.dp, end = 20.dp),
+                                    .padding(start = 12.dp, end = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
                                     if (playable) {
                                         Box(
                                             Modifier
-                                                .size(38.dp)
+                                                .size(40.dp)
                                                 .clip(CircleShape)
-                                                .monoPlainClickable(
+                                                .background(if (playing) c.fg else c.tonal)
+                                                .monoClickable(
+                                                    shape = CircleShape,
+                                                    pressOverlay = false,
+                                                    scaleOnPress = 0.9f,
                                                     onClickLabel = if (playing) "停止播放" else "播放历史音频",
                                                     onClick = { actions.onToggleHistoryPlayback(entry.id) },
                                                 ),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                                                val r = size.minDimension / 2f - 0.5.dp.toPx()
-                                                drawCircle(
-                                                    if (playing) c.fg else c.hairlineStrong,
-                                                    radius = r,
-                                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
-                                                )
-                                            }
                                             if (playing) {
-                                                // Live equalizer replaces the glyph while this row is audible.
-                                                MonoEqualizerBars(active = true, color = c.fg, barCount = 3)
+                                                MonoEqualizerBars(active = true, color = c.bg, barCount = 3)
                                             } else {
                                                 Icon(
                                                     imageVector = MonoIcons.Play,
                                                     contentDescription = null,
                                                     tint = c.fg,
-                                                    modifier = Modifier.size(15.dp),
+                                                    modifier = Modifier.size(16.dp),
                                                 )
                                             }
                                         }
                                     } else {
-                                        Text(
-                                            if (entry.status == HistoryStatus.FAILED) "失败" else "取消",
-                                            style = MonoType.meta,
-                                            color = if (entry.status == HistoryStatus.FAILED) c.danger else c.fgTertiary,
-                                            maxLines = 1,
+                                        Box(
+                                            Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(if (entry.status == HistoryStatus.FAILED) c.danger else c.fgTertiary)
+                                                .semantics { contentDescription = if (entry.status == HistoryStatus.FAILED) "合成失败" else "已取消" },
                                         )
                                     }
                                 }
 
-                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(
                                         entry.text,
-                                        style = MonoType.body,
+                                        style = MonoType.bodyMedium,
                                         color = c.fg,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -183,8 +194,7 @@ fun HistoryScreen(
                                     )
                                 }
                             }
-                            MonoHairline(insetStart = 78.dp)
-                        }
+                                                    }
                     }
                 }
             }

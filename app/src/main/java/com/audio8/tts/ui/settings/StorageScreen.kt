@@ -10,9 +10,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.clip
+import com.audio8.tts.ui.theme.MonoMotion
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -77,22 +83,61 @@ fun StorageScreen(
                     .padding(horizontal = 20.dp)
                     .padding(top = 12.dp, bottom = 28.dp),
             ) {
-                MonoHairline(color = c.hairlineStrong)
-                StorageFact("模型", u.modelsBytes)
-                StorageFact("克隆音色", u.voicesBytes)
-                StorageFact("历史音频", u.historyBytes)
+                val mW by animateFloatAsState((u.modelsBytes ?: 0L).toFloat(), MonoMotion.liquid, label = "storageModels")
+                val vW by animateFloatAsState((u.voicesBytes ?: 0L).toFloat(), MonoMotion.liquid, label = "storageVoices")
+                val hW by animateFloatAsState((u.historyBytes ?: 0L).toFloat(), MonoMotion.liquid, label = "storageHistory")
+                val cW by animateFloatAsState((u.cacheBytes ?: 0L).toFloat(), MonoMotion.liquid, label = "storageCache")
+                androidx.compose.foundation.Canvas(
+                    Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp).height(14.dp),
+                ) {
+                    val totalW = mW + vW + hW + cW
+                    val barH = size.height
+                    if (totalW <= 0.5f) {
+                        drawRoundRect(
+                            color = c.tonalStrong,
+                            topLeft = androidx.compose.ui.geometry.Offset.Zero,
+                            size = androidx.compose.ui.geometry.Size(size.width, barH),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(barH / 2f, barH / 2f),
+                        )
+                    } else {
+                        val alphas = floatArrayOf(0.88f, 0.56f, 0.32f, 0.16f)
+                        val values = floatArrayOf(mW, vW, hW, cW)
+                        val present = values.indices.filter { values[it] > 0.5f }
+                        val rawShares = present.map { (values[it] / totalW).coerceAtLeast(0.08f) }
+                        val shareSum = rawShares.sum()
+                        val gap = 4.dp.toPx()
+                        val avail = (size.width - gap * (present.size - 1)).coerceAtLeast(1f)
+                        var x = 0f
+                        present.forEachIndexed { k, segIdx ->
+                            val segW = avail * (rawShares[k] / shareSum)
+                            drawRoundRect(
+                                color = c.fg.copy(alpha = alphas[segIdx]),
+                                topLeft = androidx.compose.ui.geometry.Offset(x, 0f),
+                                size = androidx.compose.ui.geometry.Size(segW, barH),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barH / 2f, barH / 2f),
+                            )
+                            x += segW + gap
+                        }
+                    }
+                }
+                StorageFact("模型", u.modelsBytes, alpha = 0.88f)
+                StorageFact("克隆音色", u.voicesBytes, alpha = 0.56f)
+                StorageFact("历史音频", u.historyBytes, alpha = 0.32f)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Text("缓存与输出", style = MonoType.label, color = c.fgSecondary, maxLines = 1)
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(c.fg.copy(alpha = 0.16f)))
+                        Spacer(Modifier.width(9.dp))
+                        Text("缓存与输出", style = MonoType.label, color = c.fg, maxLines = 1)
                         MonoIconButton(
                             icon = MonoIcons.Info,
                             contentDescription = "缓存说明",
                             onClick = { showCacheInfo = true },
-                            tint = c.fgSecondary,
-                            iconSize = 15.dp,
+                            tint = c.fgTertiary,
+                            iconSize = 13.dp,
+                            size = 30.dp,
                         )
                     }
                     Text(
@@ -102,10 +147,9 @@ fun StorageScreen(
                         maxLines = 1,
                     )
                 }
-                MonoHairline()
+                Spacer(Modifier.height(6.dp))
                 StorageFact("合计", u.totalBytes)
                 StorageFact("设备可用存储", state.hardware.availableStorageBytes)
-                MonoHairline(color = c.hairlineStrong)
 
                 Spacer(Modifier.height(24.dp))
                 MonoSecondaryButton(
@@ -144,13 +188,20 @@ fun StorageScreen(
 }
 
 @Composable
-private fun StorageFact(label: String, bytes: Long?) {
+private fun StorageFact(label: String, bytes: Long?, alpha: Float? = null) {
     val c = LocalMonoColors.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        Modifier.fillMaxWidth().heightIn(min = 50.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MonoType.label, color = c.fgSecondary, modifier = Modifier.weight(1f), maxLines = 1)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            if (alpha != null) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(c.fg.copy(alpha = alpha)))
+                Spacer(Modifier.width(9.dp))
+            }
+            Text(label, style = MonoType.label, color = if (alpha != null) c.fg else c.fgSecondary, maxLines = 1)
+        }
         Text(bytes?.let { UiFormat.bytes(it) } ?: "—", style = MonoType.mono, color = c.fg, maxLines = 1)
     }
 }
+

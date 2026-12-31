@@ -4,6 +4,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,8 +68,8 @@ fun GlobalMessageHost(
 
     AnimatedVisibility(
         visible = active != null,
-        enter = expandVertically(MonoMotion.expandSize) + fadeIn(MonoMotion.crossfade),
-        exit = shrinkVertically(MonoMotion.expandSize) + fadeOut(MonoMotion.crossfade),
+        enter = expandVertically(MonoMotion.expandSize) + slideInVertically(MonoMotion.slideOffset) { -it / 2 } + fadeIn(MonoMotion.crossfade),
+        exit = shrinkVertically(MonoMotion.expandSize) + slideOutVertically(MonoMotion.exitOffset) { -it / 3 } + fadeOut(MonoMotion.exit),
     ) {
         val m = lastShown ?: return@AnimatedVisibility
         val c = LocalMonoColors.current
@@ -75,20 +78,19 @@ fun GlobalMessageHost(
 
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 4.dp)) {
             MonoWidthContainer {
+                val bubbleShape = RoundedCornerShape(26.dp)
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .shadow(12.dp, bubbleShape, clip = false)
+                        .clip(bubbleShape)
                         .background(c.surface)
-                        .border(1.dp, c.hairlineStrong, RoundedCornerShape(12.dp))
-                        .padding(start = 14.dp, end = 2.dp),
+                        .padding(start = 15.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier
-                            .padding(vertical = 18.dp)
-                            .width(2.dp)
-                            .height(18.dp)
-                            .background(if (m.kind == UiMessageKind.ERROR) c.danger else c.fg),
+                    MonoPulseDot(
+                        pulsing = m.kind == UiMessageKind.ERROR,
+                        color = if (m.kind == UiMessageKind.ERROR) c.danger else c.fg,
+                        coreSize = 7.dp,
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
@@ -123,7 +125,8 @@ fun GlobalMessageHost(
                         contentDescription = "关闭提示",
                         onClick = { actions.onDismissMessage(m.id) },
                         tint = c.fgSecondary,
-                        iconSize = 18.dp,
+                        iconSize = 16.dp,
+                        size = 34.dp,
                     )
                 }
             }

@@ -67,7 +67,7 @@ fun MonoSheet(
                         .width(32.dp)
                         .height(4.dp)
                         .clip(CircleShape)
-                        .background(c.hairlineStrong),
+                        .background(c.fg.copy(alpha = 0.20f)),
                 )
             }
         },
@@ -129,21 +129,21 @@ fun MonoFactRow(
     modifier: Modifier = Modifier,
     monoValue: Boolean = true,
     valueColor: androidx.compose.ui.graphics.Color = LocalMonoColors.current.fg,
-    hairline: Boolean = true,
+    hairline: Boolean = false,
 ) {
     val c = LocalMonoColors.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .then(if (hairline) Modifier.monoBottomBorder(c.hairline) else Modifier)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.Top,
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MonoType.label, color = c.fgSecondary, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(16.dp))
         Text(
             text = value,
-            style = if (monoValue) MonoType.mono else MonoType.label,
+            style = if (monoValue) MonoType.label else MonoType.label,
             color = valueColor,
             modifier = Modifier.weight(1.4f),
             textAlign = androidx.compose.ui.text.style.TextAlign.End,

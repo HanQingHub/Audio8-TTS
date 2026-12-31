@@ -92,6 +92,28 @@ import com.audio8.tts.ui.theme.MonoMotion
 import com.audio8.tts.ui.theme.MonoType
 import java.util.Locale
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.audio8.tts.ui.components.MonoActivityIndicator
+import com.audio8.tts.ui.theme.MonoEasing
+import kotlinx.coroutines.launch
 
 private enum class StudioSheet { MODEL, VOICE, SOUND, DETAILS }
 
@@ -147,11 +169,14 @@ fun StudioScreen(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .padding(bottom = 6.dp)
-                        .border(1.dp, c.hairlineStrong, RoundedCornerShape(8.dp))
-                        .padding(start = 12.dp, end = 2.dp),
+                        .padding(bottom = 8.dp)
+                        .clip(CircleShape)
+                        .background(c.tonal)
+                        .padding(start = 12.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    MonoPulseDot(pulsing = false, color = c.fgSecondary, coreSize = 5.dp)
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         "已切至 ${notice.toModel.shortName}",
                         style = MonoType.label,
@@ -159,13 +184,21 @@ fun StudioScreen(
                         maxLines = 1,
                         modifier = Modifier.weight(1f),
                     )
-                    MonoTextButton("详情", onClick = { showFallbackDetail = true }, color = c.fgSecondary)
+                    MonoIconButton(
+                        icon = MonoIcons.Info,
+                        contentDescription = "降级详情",
+                        onClick = { showFallbackDetail = true },
+                        tint = c.fgSecondary,
+                        iconSize = 16.dp,
+                        size = 32.dp,
+                    )
                     MonoIconButton(
                         icon = MonoIcons.Close,
                         contentDescription = "关闭降级提示",
                         onClick = actions.onDismissFallbackNotice,
                         tint = c.fgSecondary,
-                        iconSize = 16.dp,
+                        iconSize = 15.dp,
+                        size = 32.dp,
                     )
                 }
             }
@@ -176,16 +209,14 @@ fun StudioScreen(
                     label = "音色",
                     value = state.selectedVoice?.displayName ?: "选择音色",
                     valueMeta = state.selectedVoice?.takeIf { it.compatibleModel != state.currentModel }
-                        ?.let { "需 ${it.compatibleModel.shortName}" },
+                        ?.let { it.compatibleModel.shortName },
                     onClick = { activeSheet = StudioSheet.VOICE },
                 )
-                MonoHairline(Modifier.padding(horizontal = 20.dp))
                 SelectorRow(
                     label = "声音",
                     value = soundSummary(state),
                     onClick = { activeSheet = StudioSheet.SOUND },
                 )
-                MonoHairline(Modifier.padding(horizontal = 20.dp))
 
                 StudioEditor(
                     text = syn.text,
@@ -313,8 +344,7 @@ private fun ModelCapsule(state: Audio8UiState, onClick: () -> Unit) {
         else -> model.quantization
     }
 
-    val shape = RoundedCornerShape(8.dp)
-    // Live progress fraction while the current model is downloading/verifying, else null.
+    val shape = CircleShape
     val activeProgress: Float? = when {
         model == Audio8ModelId.PREVIEW_0_1B && state.models.light.status == LightModelStatus.DOWNLOADING -> {
             val l = state.models.light
@@ -334,19 +364,18 @@ private fun ModelCapsule(state: Audio8UiState, onClick: () -> Unit) {
 
     Box(
         Modifier
-            .heightIn(min = 44.dp)
-            .sizeIn(minWidth = 48.dp)
-            .clip(shape)
-            .background(c.surface)
-            .monoClickable(shape = shape, onClick = onClick)
-            .border(1.dp, c.hairline, shape),
+            .heightIn(min = 40.dp)
+            .sizeIn(minWidth = 52.dp)
+            .monoClickable(shape = shape, scaleOnPress = 0.95f, onClick = onClick)
+            .background(c.tonal, shape),
+        contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+            Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MonoPulseDot(pulsing = ready || loading, color = dotColor, coreSize = 6.dp)
-            Spacer(Modifier.width(3.dp))
+            MonoPulseDot(pulsing = ready || loading || verifying, color = dotColor, coreSize = 6.dp)
+            Spacer(Modifier.width(4.dp))
             Text(
                 text = "${model.shortName} · $statusSuffix",
                 style = MonoType.label,
@@ -354,16 +383,19 @@ private fun ModelCapsule(state: Audio8UiState, onClick: () -> Unit) {
                 maxLines = 1,
                 softWrap = false,
             )
-            Spacer(Modifier.width(4.dp))
-            Icon(MonoIcons.ChevronDown, contentDescription = null, tint = c.fgSecondary, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(3.dp))
+            Icon(MonoIcons.ChevronDown, contentDescription = null, tint = c.fgSecondary, modifier = Modifier.size(14.dp))
         }
         if (activeProgress != null || verifying || loading) {
             MonoLinearProgress(
-                progress = if (activeProgress != null) activeProgress else null,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                progress = activeProgress,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .height(2.dp),
                 color = c.fg,
                 trackColor = Color.Transparent,
-                height = 1.5.dp,
+                height = 2.dp,
             )
         }
     }
@@ -380,20 +412,28 @@ private fun SelectorRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp)
-            .monoClickable(shape = RectangleShape, onClick = onClick)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 12.dp, vertical = 1.dp)
+            .height(50.dp)
+            .monoClickable(shape = RoundedCornerShape(24.dp), pressOverlay = false, scaleOnPress = 0.985f, onClick = onClick)
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MonoType.label, color = c.fgSecondary, maxLines = 1)
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(14.dp))
         if (valueMeta != null) {
-            Text(valueMeta, style = MonoType.meta, color = c.fgSecondary, maxLines = 1)
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .background(c.tonalStrong)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            ) {
+                Text(valueMeta, style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1)
+            }
             Spacer(Modifier.width(8.dp))
         }
         Text(
             text = value,
-            style = MonoType.label.copy(fontWeight = FontWeight.Normal),
+            style = MonoType.bodyMedium.copy(fontSize = 15.sp),
             color = c.fg,
             maxLines = 1,
             softWrap = false,
@@ -401,8 +441,8 @@ private fun SelectorRow(
             modifier = Modifier.weight(1f),
             textAlign = androidx.compose.ui.text.style.TextAlign.End,
         )
-        Spacer(Modifier.width(6.dp))
-        Icon(MonoIcons.ChevronRight, contentDescription = null, tint = c.fgTertiary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(4.dp))
+        Icon(MonoIcons.ChevronRight, contentDescription = null, tint = c.fgTertiary, modifier = Modifier.size(15.dp))
     }
 }
 
@@ -429,14 +469,8 @@ private fun StudioEditor(
     onClear: () -> Unit,
 ) {
     val c = LocalMonoColors.current
-    var focused by remember { mutableStateOf(false) }
-    val lineColor by animateColorAsState(
-        targetValue = if (focused) c.fg.copy(alpha = 0.55f) else c.hairline,
-        animationSpec = MonoMotion.fastColor,
-        label = "editorLine",
-    )
     val countColor by animateColorAsState(
-        targetValue = if (text.length > 200) c.fg else c.fgSecondary,
+        targetValue = if (text.length > 200) c.danger else c.fgSecondary,
         animationSpec = MonoMotion.fastColor,
         label = "editorCountColor",
     )
@@ -445,59 +479,135 @@ private fun StudioEditor(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .padding(top = 6.dp, bottom = 10.dp)
-            .drawBehindBottomHairline(lineColor),
+            .padding(top = 8.dp, bottom = 4.dp),
     ) {
-        // "清空" slides in/out with the first/last character instead of popping the layout.
-        AnimatedVisibility(
-            visible = text.isNotEmpty(),
-            enter = fadeIn(MonoMotion.fast) + expandVertically(MonoMotion.expandSize),
-            exit = fadeOut(MonoMotion.fast) + shrinkVertically(MonoMotion.expandSize),
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                MonoTextButton("清空", onClick = onClear, enabled = clearEnabled, color = c.fgSecondary)
-            }
-        }
-        if (text.isEmpty()) Spacer(Modifier.height(14.dp))
-
         BasicTextField(
             value = text,
             onValueChange = onTextChange,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 124.dp)
-                .onFocusChanged { focused = it.isFocused },
+                .heightIn(min = 112.dp),
             enabled = enabled,
-            textStyle = MonoType.body.copy(fontSize = 17.sp, lineHeight = 27.sp, color = c.fg),
+            textStyle = MonoType.editorBody.copy(color = c.fg),
             cursorBrush = SolidColor(c.fg),
             minLines = 4,
             maxLines = 10,
             decorationBox = { inner ->
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
                     if (text.isEmpty()) {
-                        Text("输入要合成的文字", style = MonoType.body.copy(fontSize = 17.sp), color = c.fgTertiary)
+                        Text("输入要合成的文字", style = MonoType.editorBody, color = c.fgTertiary)
                     }
                     inner()
                 }
             },
         )
-        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.End) {
-            if (text.isNotEmpty()) {
-                val count = text.length
+        Row(
+            Modifier.fillMaxWidth().height(36.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AnimatedVisibility(
+                visible = text.isNotEmpty(),
+                enter = fadeIn(MonoMotion.fast),
+                exit = fadeOut(MonoMotion.fast),
+            ) {
                 Text(
-                    text = if (count > 200) "$count / 200" else "$count",
+                    text = "${text.length}",
                     style = MonoType.monoSmall,
                     color = countColor,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            AnimatedVisibility(
+                visible = text.isNotEmpty(),
+                enter = fadeIn(MonoMotion.fast) + scaleIn(MonoMotion.chipPop, initialScale = 0.5f),
+                exit = fadeOut(MonoMotion.fast) + scaleOut(MonoMotion.fast, targetScale = 0.5f),
+            ) {
+                MonoIconButton(
+                    icon = MonoIcons.Close,
+                    contentDescription = "清空文字",
+                    onClick = onClear,
+                    enabled = clearEnabled,
+                    size = 32.dp,
+                    iconSize = 15.dp,
+                    tint = c.fgSecondary,
+                    filled = true,
                 )
             }
         }
     }
 }
 
-private fun Modifier.drawBehindBottomHairline(color: Color): Modifier =
-    drawBehind {
-        drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
+@Composable
+private fun DockCircleButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    desc: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    spinOnClick: Boolean = false,
+    badge: Boolean = false,
+) {
+    val c = LocalMonoColors.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val spin = remember { Animatable(0f) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.88f else 1f,
+        animationSpec = if (pressed) MonoMotion.pressIn else MonoMotion.pressPop,
+        label = "dockCirclePress",
+    )
+    Box(
+        modifier
+            .size(48.dp)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .clip(CircleShape)
+            .background(if (enabled) c.tonal else c.fg.copy(alpha = 0.04f))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClickLabel = desc,
+                onClick = {
+                    if (spinOnClick) {
+                        val start = spin.value
+                        scope.launch { spin.animateTo(start - 360f, tween(720, easing = MonoEasing.silky)) }
+                    }
+                    onClick()
+                },
+            )
+            .semantics { contentDescription = desc },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (enabled) c.fg else c.fgTertiary,
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer { rotationZ = if (spinOnClick) spin.value else 0f },
+        )
+        val badgeScale by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (badge) 1f else 0f,
+            animationSpec = MonoMotion.pressPop,
+            label = "dockBadgeScale",
+        )
+        if (badgeScale > 0.01f) {
+            Canvas(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer { scaleX = badgeScale; scaleY = badgeScale },
+            ) {
+                val r = 4.2.dp.toPx()
+                val cx = size.width - r - 3.5.dp.toPx()
+                val cy = r + 3.5.dp.toPx()
+                drawCircle(color = c.bg, radius = r + 1.8.dp.toPx(), center = Offset(cx, cy))
+                drawCircle(color = c.fg, radius = r, center = Offset(cx, cy))
+            }
+        }
     }
+}
 
 @Composable
 private fun StudioActionButtons(
@@ -507,166 +617,247 @@ private fun StudioActionButtons(
     onOpenClonePage: () -> Unit,
     onOpenVoiceSheet: () -> Unit,
 ) {
+    val c = LocalMonoColors.current
     val haptics = LocalHapticFeedback.current
+    val animationsEnabled = LocalAnimationsEnabled.current
     val syn = state.synthesis
     val result = syn.result
-    val canRegen = state.canSynthesize
+    val phase = syn.phase
+    val model = state.currentModel
 
-    AnimatedContent(
-        targetState = when {
-            syn.phase.isActive -> "cancel"
-            state.resultReady && result != null && syn.text == result.text -> "result"
-            else -> "synth"
-        },
-        transitionSpec = {
-            (fadeIn(com.audio8.tts.ui.theme.MonoMotion.crossfade) + slideInVertically { it / 5 })
-                .togetherWith(fadeOut(com.audio8.tts.ui.theme.MonoMotion.crossfade) + slideOutVertically { -it / 5 })
-        },
-        label = "studioActions",
-    ) { mode ->
-        Column(Modifier.fillMaxWidth()) {
-            when (mode) {
-                "cancel" -> {
-                    MonoSecondaryButton(
-                        text = "取消",
-                        onClick = actions.onCancelSynthesis,
-                        modifier = Modifier.fillMaxWidth(),
-                        minHeight = 52.dp,
-                        strongBorder = true,
-                        contentDescription = "取消合成",
-                    )
+    val modelBusy = (model == Audio8ModelId.PREVIEW_0_1B && state.models.light.status in listOf(LightModelStatus.VERIFYING, LightModelStatus.LOADING)) ||
+        (model == Audio8ModelId.PREVIEW_0_6B && state.models.quality.status in listOf(QualityModelStatus.VERIFYING, QualityModelStatus.LOADING))
+    val downloading = (model == Audio8ModelId.PREVIEW_0_1B && state.models.light.status == LightModelStatus.DOWNLOADING) ||
+        (model == Audio8ModelId.PREVIEW_0_6B && state.models.quality.status == QualityModelStatus.DOWNLOADING)
+
+    val prereqLabel: String? = when {
+        modelBusy || downloading -> null
+        model == Audio8ModelId.PREVIEW_0_1B && state.models.light.status == LightModelStatus.FAILED && !state.isModelInstalled(model) -> "重试下载"
+        model == Audio8ModelId.PREVIEW_0_6B && state.models.quality.status == QualityModelStatus.FAILED && !state.isModelInstalled(model) -> "重试下载"
+        !state.isModelInstalled(model) -> "下载 ${model.shortName}"
+        state.compatibleVoices.isEmpty() -> "新建音色"
+        state.selectedVoice?.compatibleModel != model -> "选择音色"
+        else -> null
+    }
+
+    when {
+        prereqLabel != null -> {
+            val click: () -> Unit = when (prereqLabel) {
+                "重试下载" -> if (model == Audio8ModelId.PREVIEW_0_1B) actions.onRetryLight else actions.onRetryQuality
+                "下载 ${model.shortName}" -> onOpenModelsPage
+                "新建音色" -> onOpenClonePage
+                else -> onOpenVoiceSheet
+            }
+            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                MonoPrimaryButton(
+                    text = prereqLabel,
+                    onClick = click,
+                    minHeight = 52.dp,
+                )
+            }
+        }
+        modelBusy || downloading -> {
+            val p = when (model) {
+                Audio8ModelId.PREVIEW_0_1B -> {
+                    val l = state.models.light
+                    if (l.totalBytes > 0) (l.downloadedBytes.toFloat() / l.totalBytes).coerceIn(0f, 1f) else null
                 }
-                "result" -> {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MonoPrimaryButton(
-                            text = if (state.isResultPlaying) "停止" else "试听",
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                actions.onToggleResultPlayback()
+                Audio8ModelId.PREVIEW_0_6B -> {
+                    val q = state.models.quality
+                    if (q.totalBytes > 0) (q.downloadedBytes.toFloat() / q.totalBytes).coerceIn(0f, 1f) else null
+                }
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(c.tonal)
+                        .monoPlainClickable(onClickLabel = "模型下载进度", onClick = onOpenModelsPage)
+                        .padding(horizontal = 22.dp, vertical = 12.dp)
+                        .widthIn(min = 84.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (p != null) {
+                        Text("${(p * 100).toInt()}%", style = MonoType.button, color = c.fg)
+                        Spacer(Modifier.width(12.dp))
+                        Box(Modifier.width(40.dp)) {
+                            MonoLinearProgress(progress = p, color = c.fg, trackColor = c.tonalStrong, height = 3.dp)
+                        }
+                    } else {
+                        MonoActivityIndicator(modifier = Modifier.size(18.dp), color = c.fg)
+                    }
+                }
+            }
+        }
+        else -> {
+            val heroMode = when {
+                phase.isActive -> "cancel"
+                state.resultReady && result != null -> "result"
+                else -> "synth"
+            }
+            val textDirty = result != null && heroMode == "result" && syn.text.trim() != result.text.trim()
+            val canPlayResult = state.resultReady && result != null
+            val heroDesc = when (heroMode) {
+                "cancel" -> "取消合成"
+                "result" -> if (state.isResultPlaying) "停止播放" else "播放结果"
+                else -> "开始合成"
+            }
+
+            // Completion ripple animation trigger
+            val ripple = remember { Animatable(1f) }
+            androidx.compose.runtime.LaunchedEffect(phase, animationsEnabled) {
+                if (phase == SynthesisPhase.COMPLETED && animationsEnabled) {
+                    ripple.snapTo(0f)
+                    ripple.animateTo(1f, tween(720, easing = MonoEasing.silky))
+                }
+            }
+            val busyRot = rememberInfiniteTransition(label = "heroBusyRing")
+            val busyAngle by busyRot.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(tween(1350, easing = LinearEasing)),
+                label = "busyAngle",
+            )
+            val playProgress = if (state.playback.durationMs > 0L) {
+                (state.playback.positionMs.toFloat() / state.playback.durationMs).coerceIn(0f, 1f)
+            } else 0f
+
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DockCircleButton(
+                    icon = MonoIcons.Download,
+                    desc = "导出音频",
+                    onClick = actions.onExportResultWav,
+                    enabled = canPlayResult && !phase.isActive,
+                )
+
+                val heroInteraction = remember { MutableInteractionSource() }
+                val heroPressed by heroInteraction.collectIsPressedAsState()
+                val heroScale by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (heroPressed) 0.92f else 1f,
+                    animationSpec = if (heroPressed) MonoMotion.pressIn else MonoMotion.pressPop,
+                    label = "heroScale",
+                )
+                val heroEnabled = when (heroMode) {
+                    "cancel" -> true
+                    "result" -> true
+                    else -> state.canSynthesize
+                }
+
+                Box(
+                    Modifier
+                        .size(76.dp)
+                        .semantics { contentDescription = heroDesc },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val strokeW = 2.2.dp.toPx()
+                        val r = (size.minDimension / 2f) - 4.dp.toPx()
+                        val tl = Offset(center.x - r, center.y - r)
+                        val sz = androidx.compose.ui.geometry.Size(r * 2f, r * 2f)
+                        if (phase.isActive) {
+                            drawArc(
+                                color = c.fg.copy(alpha = 0.42f),
+                                startAngle = busyAngle,
+                                sweepAngle = 115f,
+                                useCenter = false,
+                                topLeft = tl,
+                                size = sz,
+                                style = Stroke(width = strokeW, cap = StrokeCap.Round),
+                            )
+                        } else if (heroMode == "result" && playProgress > 0.001f) {
+                            drawArc(
+                                color = c.fg.copy(alpha = 0.85f),
+                                startAngle = -90f,
+                                sweepAngle = 360f * playProgress,
+                                useCenter = false,
+                                topLeft = tl,
+                                size = sz,
+                                style = Stroke(width = strokeW, cap = StrokeCap.Round),
+                            )
+                        }
+                        if (ripple.value < 0.999f) {
+                            val rv = ripple.value
+                            val rr = (size.minDimension / 2f) - 3.dp.toPx() + rv * 15.dp.toPx()
+                            drawCircle(
+                                color = c.fg.copy(alpha = (1f - rv) * 0.42f),
+                                radius = rr,
+                                style = Stroke(width = (1.8f * (1f - rv) + 0.5f).dp.toPx()),
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .size(62.dp)
+                            .graphicsLayer { scaleX = heroScale; scaleY = heroScale }
+                            .clip(CircleShape)
+                            .background(if (heroEnabled) c.fg else c.fg.copy(alpha = 0.14f))
+                            .clickable(
+                                interactionSource = heroInteraction,
+                                indication = null,
+                                enabled = heroEnabled,
+                                role = Role.Button,
+                                onClickLabel = heroDesc,
+                                onClick = {
+                                    when (heroMode) {
+                                        "cancel" -> actions.onCancelSynthesis()
+                                        "result" -> {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            actions.onToggleResultPlayback()
+                                        }
+                                        else -> {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            actions.onSynthesize()
+                                        }
+                                    }
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AnimatedContent(
+                            targetState = heroMode to state.isResultPlaying,
+                            transitionSpec = {
+                                (scaleIn(MonoMotion.pressPop, initialScale = 0.62f) + fadeIn(MonoMotion.fast))
+                                    .togetherWith(scaleOut(MonoMotion.fast, targetScale = 0.62f) + fadeOut(MonoMotion.fast))
                             },
-                            modifier = Modifier.weight(1.25f),
-                            minHeight = 52.dp,
-                            contentDescription = if (state.isResultPlaying) "停止试听" else "试听合成结果",
-                        )
-                        MonoSecondaryButton(
-                            text = "导出",
-                            onClick = actions.onExportResultWav,
-                            modifier = Modifier.weight(0.85f),
-                            minHeight = 52.dp,
-                        )
-                        MonoSecondaryButton(
-                            text = "分享",
-                            onClick = actions.onShareResult,
-                            modifier = Modifier.weight(0.85f),
-                            minHeight = 52.dp,
-                        )
-                    }
-                }
-                else -> {
-                    // If a previous result exists but text changed, keep compact access to it above the primary CTA.
-                    if (state.resultReady && result != null) {
-                        Row(
-                            Modifier.fillMaxWidth().height(44.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            MonoTextButton(
-                                text = if (state.isResultPlaying) "停止播放" else "播放上次结果",
-                                onClick = actions.onToggleResultPlayback,
-                                color = LocalMonoColors.current.fgSecondary,
-                            )
-                            MonoTextButton("导出", onClick = actions.onExportResultWav, color = LocalMonoColors.current.fgSecondary)
-                            MonoTextButton("分享", onClick = actions.onShareResult, color = LocalMonoColors.current.fgSecondary)
-                        }
-                        Spacer(Modifier.height(4.dp))
-                    }
-
-                    val model = state.currentModel
-                    val light = state.models.light
-                    val quality = state.models.quality
-                    val modelBusy = (model == Audio8ModelId.PREVIEW_0_1B && light.status in listOf(LightModelStatus.VERIFYING, LightModelStatus.LOADING)) ||
-                        (model == Audio8ModelId.PREVIEW_0_6B && quality.status in listOf(QualityModelStatus.VERIFYING, QualityModelStatus.LOADING))
-
-                    when {
-                        modelBusy -> {
-                            MonoPrimaryButton("载入引擎", onClick = {}, enabled = false, loading = true, modifier = Modifier.fillMaxWidth())
-                        }
-                        model == Audio8ModelId.PREVIEW_0_1B && light.status == LightModelStatus.DOWNLOADING -> {
-                            val p = if (light.totalBytes > 0) light.downloadedBytes.toFloat() / light.totalBytes else 0f
-                            MonoSecondaryButton(
-                                text = "下载中 ${(p * 100).toInt()}%",
-                                onClick = onOpenModelsPage,
-                                modifier = Modifier.fillMaxWidth(),
-                                minHeight = 52.dp,
-                                strongBorder = true,
-                            )
-                        }
-                        model == Audio8ModelId.PREVIEW_0_1B && light.status == LightModelStatus.PAUSED && !state.isModelInstalled(model) -> {
-                            MonoSecondaryButton(
-                                text = "继续下载 0.1B",
-                                onClick = onOpenModelsPage,
-                                modifier = Modifier.fillMaxWidth(),
-                                minHeight = 52.dp,
-                                strongBorder = true,
-                            )
-                        }
-                        model == Audio8ModelId.PREVIEW_0_1B && light.status == LightModelStatus.FAILED && !state.isModelInstalled(model) -> {
-                            MonoPrimaryButton("重试下载", onClick = actions.onRetryLight, modifier = Modifier.fillMaxWidth())
-                        }
-                        model == Audio8ModelId.PREVIEW_0_6B && quality.status == QualityModelStatus.FAILED && !state.isModelInstalled(model) -> {
-                            MonoPrimaryButton("重试下载", onClick = actions.onRetryQuality, modifier = Modifier.fillMaxWidth())
-                        }
-                        model == Audio8ModelId.PREVIEW_0_6B && quality.status == QualityModelStatus.DOWNLOADING -> {
-                            val p = if (quality.totalBytes > 0) quality.downloadedBytes.toFloat() / quality.totalBytes else 0f
-                            MonoSecondaryButton(
-                                text = "下载中 ${(p * 100).toInt()}%",
-                                onClick = onOpenModelsPage,
-                                modifier = Modifier.fillMaxWidth(),
-                                minHeight = 52.dp,
-                                strongBorder = true,
-                            )
-                        }
-                        model == Audio8ModelId.PREVIEW_0_6B && quality.status == QualityModelStatus.PAUSED && !state.isModelInstalled(model) -> {
-                            MonoSecondaryButton(
-                                text = "继续下载 0.6B",
-                                onClick = onOpenModelsPage,
-                                modifier = Modifier.fillMaxWidth(),
-                                minHeight = 52.dp,
-                                strongBorder = true,
-                            )
-                        }
-                        !state.isModelInstalled(model) -> {
-                            MonoPrimaryButton("下载 ${model.shortName}", onClick = onOpenModelsPage, modifier = Modifier.fillMaxWidth())
-                        }
-                        state.compatibleVoices.isEmpty() -> {
-                            MonoPrimaryButton("新建音色", onClick = onOpenClonePage, modifier = Modifier.fillMaxWidth())
-                        }
-                        state.selectedVoice?.compatibleModel != model -> {
-                            MonoPrimaryButton("选择音色", onClick = onOpenVoiceSheet, modifier = Modifier.fillMaxWidth())
-                        }
-                        state.resultReady && result != null -> {
-                            MonoPrimaryButton(
-                                text = "重新合成",
-                                onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    actions.onSynthesize()
-                                },
-                                enabled = canRegen,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        else -> {
-                            MonoPrimaryButton(
-                                text = "合成",
-                                onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    actions.onSynthesize()
-                                },
-                                enabled = state.canSynthesize,
-                                modifier = Modifier.fillMaxWidth(),
+                            label = "heroIcon",
+                        ) { (m, playing) ->
+                            val vec = when {
+                                m == "cancel" -> MonoIcons.Stop
+                                m == "result" && playing -> MonoIcons.Stop
+                                m == "result" -> MonoIcons.Play
+                                else -> MonoIcons.Wave
+                            }
+                            Icon(
+                                imageVector = vec,
+                                contentDescription = null,
+                                tint = if (heroEnabled) c.bg else c.fgTertiary,
+                                modifier = Modifier.size(23.dp),
                             )
                         }
                     }
                 }
+
+                DockCircleButton(
+                    icon = MonoIcons.Refresh,
+                    desc = "重新合成",
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        actions.onSynthesize()
+                    },
+                    enabled = state.canSynthesize && !phase.isActive,
+                    spinOnClick = true,
+                    badge = textDirty,
+                )
             }
         }
     }

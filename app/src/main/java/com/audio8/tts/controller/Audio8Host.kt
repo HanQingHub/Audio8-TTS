@@ -19,4 +19,10 @@ interface Audio8Host {
 
     /** Present the Android share sheet for a local file inside the FileProvider cache path. */
     fun shareFile(file: File, mimeType: String, title: String)
+
+    /** Hand a verified update APK (inside the update FileProvider path) to the system package installer. */
+    fun installApk(file: File)
+
+    /** Open the system "install unknown apps" permission page for this app. */
+    fun openUnknownSourcesSettings()
 }

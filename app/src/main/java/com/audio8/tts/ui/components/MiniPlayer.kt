@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,20 +65,20 @@ fun MonoMiniPlayer(
     }
 
     val progress = rememberSmoothProgress(true, pb.positionMs, pb.durationMs)
-    val shape = RoundedCornerShape(12.dp)
+    val shape = CircleShape
 
     Column(
         modifier
             .fillMaxWidth()
+            .shadow(14.dp, shape, clip = false)
             .clip(shape)
-            .background(c.surface)
-            .border(1.dp, c.hairlineStrong, shape),
+            .background(c.surface),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
-                .padding(start = 14.dp, end = 2.dp),
+                .padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
@@ -108,12 +111,17 @@ fun MonoMiniPlayer(
                 icon = MonoIcons.Stop,
                 contentDescription = "停止播放",
                 onClick = stopPlayback,
-                iconSize = 18.dp,
+                iconSize = 15.dp,
+                size = 36.dp,
+                filled = true,
             )
         }
-        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(2.dp)) {
-            val p = progress()
-            drawRect(c.fg, topLeft = Offset.Zero, size = Size(size.width * p, size.height))
-        }
+        MonoLinearProgress(
+            progress = progress(),
+            modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp),
+            color = c.fg,
+            trackColor = Color.Transparent,
+            height = 2.dp,
+        )
     }
 }

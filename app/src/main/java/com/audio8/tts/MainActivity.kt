@@ -99,4 +99,43 @@ class MainActivity : ComponentActivity(), Audio8Host {
             startActivity(Intent.createChooser(intent, title))
         }
     }
+
+    /**
+     * Hands a verified update APK to the system package installer. The file lives under
+     * files/audio8/update/, exposed read-only through the update FileProvider path.
+     */
+    override fun installApk(file: File) {
+        runCatching {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+        }.onFailure { error ->
+            controller.notifyHostError("无法调起系统安装器：${error.message ?: error.javaClass.simpleName}")
+        }
+    }
+
+    /** Opens the per-app "install unknown apps" switch; falls back to app details when unavailable. */
+    override fun openUnknownSourcesSettings() {
+        val opened = runCatching {
+            startActivity(
+                Intent(
+                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName"),
+                ),
+            )
+        }.isSuccess
+        if (!opened) {
+            runCatching {
+                startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName"),
+                    ),
+                )
+            }
+        }
+    }
 }

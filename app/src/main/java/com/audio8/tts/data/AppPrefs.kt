@@ -46,5 +46,6 @@ class AppPrefs(context: Context) {
         const val KEY_BENCHMARK_SCORE = "cpu_benchmark_score"
         const val KEY_BENCHMARK_AT = "cpu_benchmark_at_ms"
         const val KEY_CURRENT_MODEL = "current_model"
+        const val KEY_UPDATE_POLICY = "update_policy"
     }
 }

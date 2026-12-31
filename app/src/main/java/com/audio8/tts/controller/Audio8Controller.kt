@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import com.audio8.tts.audio.AudioEffects
 import com.audio8.tts.audio.AudioFileImporter
 import com.audio8.tts.audio.AudioIoException
+import com.audio8.tts.audio.AudioIoError
 import com.audio8.tts.audio.PcmPlayer
 import com.audio8.tts.audio.PcmRecorder
 import com.audio8.tts.audio.ReferenceAudio
@@ -42,6 +43,7 @@ import com.audio8.tts.platform.AndroidHardwareDetector
 import com.audio8.tts.settings.AppSettingsCodec
 import com.audio8.tts.ui.AppSettings
 import com.audio8.tts.ui.Audio8Actions
+import com.audio8.tts.ui.Audio8AppInfo
 import com.audio8.tts.ui.Audio8Language
 import com.audio8.tts.ui.Audio8ModelId
 import com.audio8.tts.ui.Audio8ModelSpecs
@@ -78,6 +80,7 @@ import com.audio8.tts.ui.isModelInstalled
 import com.audio8.tts.ui.isModelReady
 import com.audio8.tts.ui.loadedModel
 import com.audio8.tts.ui.selectedVoice
+import com.audio8.tts.update.UpdateManager
 import java.io.File
 import java.io.IOException
 import java.nio.file.Path
@@ -156,6 +159,7 @@ class Audio8Controller(
                     cur
                 }
                 dispatchHost(p, value)
+                updateManager.onHostChanged()
             }
         }
 
@@ -179,11 +183,14 @@ class Audio8Controller(
     /** Uptime (ms) of the first synthesis request in this process, or 0 when none was submitted yet. */
     @Volatile private var firstRequestUptimeMs: Long = 0L
 
+    private val httpTransport: com.audio8.tts.download.HttpTransport =
+        transport ?: com.audio8.tts.download.HttpUrlConnectionTransport()
+
     private val download: ModelDownloadManager = ModelDownloadManager(
         catalog = catalog,
         packageId = QUALITY_PACKAGE_ID,
         targetDir = qualityModelDir,
-        transport = transport ?: com.audio8.tts.download.HttpUrlConnectionTransport(),
+        transport = httpTransport,
         networkPolicy = networkPolicy,
         config = DownloadConfig(),
         scope = ioScope,
@@ -192,10 +199,23 @@ class Audio8Controller(
         catalog = catalog,
         packageId = LIGHT_PACKAGE_ID,
         targetDir = lightModelDir,
-        transport = transport ?: com.audio8.tts.download.HttpUrlConnectionTransport(),
+        transport = httpTransport,
         networkPolicy = networkPolicy,
         config = DownloadConfig(),
         scope = ioScope,
+    )
+
+    /** In-app update channel (GitHub Releases). Owns its own state slice mirrored into [Audio8UiState.update]. */
+    private val updateManager: UpdateManager = UpdateManager(
+        context = appContext,
+        updateDir = File(baseDir, "update"),
+        transport = httpTransport,
+        prefs = prefs,
+        scope = scope,
+        currentVersion = Audio8AppInfo.VERSION_NAME,
+        now = now,
+        hostProvider = { host },
+        postMessage = { kind, text -> postMessage(kind, text) },
     )
 
     private val synthesisRunning = AtomicBoolean(false)
@@ -313,6 +333,11 @@ class Audio8Controller(
         scope.launch {
             downloadLight.progress.collect { p -> onLightProgress(p) }
         }
+        // Update channel: mirror UpdateManager's slice into the single UI state, then run its boot check.
+        scope.launch {
+            updateManager.state.collect { u -> _state.update { it.copy(update = u) } }
+        }
+        updateManager.onAppStarted()
         // Initial progress snapshot may have been emitted before collection started.
         onDownloadProgress(download.progress.value)
         onLightProgress(downloadLight.progress.value)
@@ -1452,14 +1477,17 @@ class Audio8Controller(
     }
 
     /** Stops current playback, waits for the player worker to settle, then plays [file] via playFull with real progress ticks. */
-    private fun playFile(target: PlaybackTarget, itemId: String?, file: File) {
+    private fun playFile(target: PlaybackTarget, itemId: String?, file: File, startFraction: Float = 0f) {
         stopPlaybackInternal()
         val token = playbackToken.incrementAndGet()
         playbackExecutor.execute {
             try {
-                val (samples, rate) = PcmWav.readPcm16Mono(file)
-                if (samples.isEmpty()) throw IllegalStateException("音频为空：${file.name}")
-                val durationMs = samples.size * 1000L / rate
+                val (rawSamples, rate) = PcmWav.readPcm16Mono(file)
+                if (rawSamples.isEmpty()) throw IllegalStateException("音频为空：${file.name}")
+                val seekWin = PlaybackPolicy.seekWindow(rawSamples, rate, startFraction)
+                val samples = seekWin.samples
+                val durationMs = seekWin.totalMs
+                val baseMs = seekWin.baseMs
                 // Wait for the previous (possibly stopped) worker to become idle before reusing the player.
                 val deadline = System.nanoTime() + 2_000_000_000L
                 while (System.nanoTime() < deadline) {
@@ -1471,47 +1499,94 @@ class Audio8Controller(
                 val startNs = System.nanoTime()
                 val pf = PlayingFile(token, target, itemId, durationMs, startNs)
                 playingFile = pf
-                _state.update { st -> st.copy(playback = PlaybackState(target = target, itemId = itemId, isPlaying = true, positionMs = 0L, durationMs = durationMs, error = null)) }
-                try {
-                    player.playFull(
-                        samples = samples,
-                        sampleRate = rate,
-                        onProgress = { fraction ->
-                            if (token == playbackToken.get() && fraction >= 0f) {
-                                val pos = (fraction.coerceIn(0f, 1f) * durationMs).toLong()
-                                // update only from the worker thread; StateFlow is thread-safe.
-                                _state.update { st -> if (st.playback.isPlaying && st.playback.target == target && st.playback.itemId == itemId) st.copy(playback = st.playback.copy(positionMs = pos)) else st }
-                            }
-                        },
-                        onComplete = {
-                            if (token == playbackToken.get()) {
-                                _state.update { st -> st.copy(playback = PlaybackState(target = target, itemId = itemId, isPlaying = false, positionMs = durationMs, durationMs = durationMs, error = null)) }
-                            }
-                        },
-                        onError = { e ->
-                            if (token == playbackToken.get()) {
-                                _state.update { st -> st.copy(playback = st.playback.copy(isPlaying = false, error = "播放失败：${e.message ?: e.javaClass.simpleName}")) }
-                            }
-                        },
-                    )
-                } catch (e: AudioIoException) {
-                    // Worker may still be unwinding from the previous stop; retry once after a short wait.
-                    if (e.code == com.audio8.tts.audio.AudioIoError.PLAYER_BUSY) {
-                        Thread.sleep(150)
-                        if (token == playbackToken.get()) {
-                            player.playFull(samples, rate,
-                                onProgress = { fraction -> if (token == playbackToken.get()) _state.update { st -> if (st.playback.isPlaying) st.copy(playback = st.playback.copy(positionMs = (fraction.coerceIn(0f, 1f) * durationMs).toLong())) else st } },
-                                onComplete = { if (token == playbackToken.get()) _state.update { st -> st.copy(playback = PlaybackState(target = target, itemId = itemId, isPlaying = false, positionMs = durationMs, durationMs = durationMs)) } },
-                                onError = { err -> if (token == playbackToken.get()) _state.update { st -> st.copy(playback = st.playback.copy(isPlaying = false, error = "播放失败：${err.message}")) } },
-                            )
-                        }
-                    } else throw e
-                }
+                _state.update { st -> st.copy(playback = PlaybackState(target = target, itemId = itemId, isPlaying = true, positionMs = baseMs, durationMs = durationMs, error = null)) }
+                playerPlaybackTask(
+                    samples = samples,
+                    sampleRate = rate,
+                    baseMs = baseMs,
+                    durationMs = durationMs,
+                    token = token,
+                    target = target,
+                    itemId = itemId,
+                )
             } catch (e: Exception) {
                 if (token == playbackToken.get()) {
                     _state.update { st -> st.copy(playback = PlaybackState(target = target, itemId = itemId, isPlaying = false, error = "无法播放：${e.message ?: e.javaClass.simpleName}")) }
                 }
             }
+        }
+    }
+
+    private fun seekPlayback(target: PlaybackTarget, fraction: Float) {
+        val st = _state.value
+        if (st.clone.isRecording || st.synthesis.phase.isActive) return
+        val effTarget = if (target == PlaybackTarget.NONE) PlaybackTarget.RESULT else target
+        val itemId: String? = when (effTarget) {
+            PlaybackTarget.RESULT -> st.synthesis.result?.id
+            PlaybackTarget.HISTORY -> st.history.firstOrNull { st.playback.itemId != null && it.id == st.playback.itemId }?.id ?: st.playback.itemId
+            PlaybackTarget.VOICE_REFERENCE -> st.playback.itemId
+            PlaybackTarget.CLONE_REFERENCE -> null
+            PlaybackTarget.NONE -> st.synthesis.result?.id
+        }
+        val path: String? = when (effTarget) {
+            PlaybackTarget.RESULT -> st.synthesis.result?.audioPath
+            PlaybackTarget.HISTORY -> st.history.firstOrNull { itemId != null && it.id == itemId }?.audioPath
+            PlaybackTarget.VOICE_REFERENCE -> st.voices.firstOrNull { itemId != null && it.id == itemId }?.audioPath
+            PlaybackTarget.CLONE_REFERENCE -> st.clone.audio.path
+            PlaybackTarget.NONE -> null
+        }
+        val file = path?.let { File(it) }?.takeIf { it.isFile } ?: return
+        if (effTarget == PlaybackTarget.RESULT && st.synthesis.phase != SynthesisPhase.COMPLETED) return
+        playFile(effTarget, itemId, file, startFraction = fraction)
+    }
+
+    private fun playerPlaybackTask(
+        samples: FloatArray,
+        sampleRate: Int,
+        baseMs: Long,
+        durationMs: Long,
+        token: Long,
+        target: PlaybackTarget,
+        itemId: String?,
+    ) {
+        val sliceDurationMs = (durationMs - baseMs).coerceAtLeast(0L)
+        try {
+            player.playFull(
+                samples = samples,
+                sampleRate = sampleRate,
+                onProgress = { fraction ->
+                    if (token == playbackToken.get() && fraction >= 0f) {
+                        val pos = (baseMs + fraction.coerceIn(0f, 1f) * sliceDurationMs).toLong().coerceIn(0L, durationMs)
+                        _state.update { st -> if (st.playback.isPlaying && st.playback.target == target && st.playback.itemId == itemId) st.copy(playback = st.playback.copy(positionMs = pos)) else st }
+                    }
+                },
+                onComplete = {
+                    if (token == playbackToken.get()) {
+                        _state.update { st -> st.copy(playback = PlaybackState(target = target, itemId = itemId, isPlaying = false, positionMs = durationMs, durationMs = durationMs, error = null)) }
+                    }
+                },
+                onError = { e ->
+                    if (token == playbackToken.get()) {
+                        _state.update { st -> st.copy(playback = st.playback.copy(isPlaying = false, error = "播放失败：${e.message ?: e.javaClass.simpleName}")) }
+                    }
+                },
+            )
+        } catch (e: AudioIoException) {
+            if (e.code == AudioIoError.PLAYER_BUSY) {
+                Thread.sleep(150)
+                if (token == playbackToken.get()) {
+                    player.playFull(samples, sampleRate,
+                        onProgress = { fraction ->
+                            if (token == playbackToken.get()) {
+                                val pos = (baseMs + fraction.coerceIn(0f, 1f) * sliceDurationMs).toLong().coerceIn(0L, durationMs)
+                                _state.update { st -> if (st.playback.isPlaying) st.copy(playback = st.playback.copy(positionMs = pos)) else st }
+                            }
+                        },
+                        onComplete = { if (token == playbackToken.get()) _state.update { st -> st.copy(playback = PlaybackState(target = target, itemId = itemId, isPlaying = false, positionMs = durationMs, durationMs = durationMs)) } },
+                        onError = { err -> if (token == playbackToken.get()) _state.update { st -> st.copy(playback = st.playback.copy(isPlaying = false, error = "播放失败：${err.message}")) } },
+                    )
+                }
+            } else throw e
         }
     }
 
@@ -2109,6 +2184,7 @@ class Audio8Controller(
         onSynthesize = { startSynthesis() },
         onCancelSynthesis = { cancelSynthesis() },
         onToggleResultPlayback = { toggleResultPlayback() },
+        onSeekPlayback = { target, fraction -> seekPlayback(target, fraction) },
         onExportResultWav = {
             val res = _state.value.synthesis.result
             if (_state.value.synthesis.phase == SynthesisPhase.COMPLETED && res != null) {
@@ -2316,6 +2392,15 @@ class Audio8Controller(
         onChunkFramesChange = { v -> updateSettings { it.copy(chunkFrames = v) } },
         onStreamingChange = { v -> updateSettings { it.copy(streaming = v) } },
         onMaxFramesChange = { v -> updateSettings { it.copy(maxFrames = v) } },
+
+        // App updates (PaperLens port)
+        onSetUpdatePolicy = { policy -> updateManager.setPolicy(policy) },
+        onCheckUpdate = { updateManager.check(manual = true) },
+        onDownloadUpdate = { updateManager.download() },
+        onCancelUpdateDownload = { updateManager.cancelDownload() },
+        onInstallUpdate = { updateManager.install() },
+        onOpenUpdateSheet = { updateManager.openSheet() },
+        onCloseUpdateSheet = { updateManager.closeSheet() },
     )
 
     // =================================================================================================
@@ -2342,8 +2427,14 @@ class Audio8Controller(
 
     fun onRequestTokenRefresh() = Unit
 
+    /** Surface a host-side failure (e.g. the system installer could not be launched) in the global message bar. */
+    fun notifyHostError(text: String) {
+        postMessage(UiMessageKind.ERROR, text)
+    }
+
     fun dispose() {
         cancelFlag.set(true)
+        updateManager.shutdown()
         stopPlaybackInternal()
         runCatching { player.release() }
         playbackTicker.shutdownNow()

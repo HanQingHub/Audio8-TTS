@@ -2,12 +2,20 @@
 
 基于 **ONNX Runtime** 的真实端侧语音合成应用：**Audio8 TTS Preview 0.1B（INT8）** 与 **Audio8 TTS Preview 0.6B（INT4）** 均按需在线下载（分卷、断点续传、仅 Wi-Fi、空间检查、SHA-256、多源回退），APK 不内置模型权重。两款模型均通过同一套 Kotlin 推理引擎在本机完成文本 → codec tokens → 44.1 kHz 波形的全部计算，不上传文本与声音。
 
-- 应用名 / 包名：声息 Audio8 / `com.audio8.tts`，版本 `1.1.0 (2)`
-- 安装包：`dist/Audio8-TTS-1.1.0-release-debugsigned.apk`（73,762,029 字节，`minifyEnabled=false`，**使用 debug 签名**，正式上架前需换发布签名）
-- SHA-256：`37cb3cccb33db06b8d513b9baf627981aa258ec5625ab2c044d6a4c2f601ea84`（12-31 21:38 重建：修复录音/生成音频杂音爆音的根因；新增音色风格系统；引擎 KV/解码缓冲复用；黑白极简 UI 与动效全面翻新）
+- 应用名 / 包名：声息 Audio8 / `com.audio8.tts`，版本 `1.2.0 (3)`
+- 安装包：`dist/Audio8-TTS-1.2.0-release-debugsigned.apk`（73,860,417 字节，`minifyEnabled=false`，**使用 debug 签名**，正式上架前需换发布签名）
+- SHA-256：`5c1263ddf53b5862ac0216a77b71de62d7e15953baebd4636e726e96249ae054`（1.2.0：黑白极简胶囊与动效全面翻新、去外框/去直角/去说明文字、音色均衡曲线与参数动效、波形拖动定位播放、修复图标圆环几何与文本首尾空格导致的结果态按钮误判）
 - 支持 ABI：`arm64-v8a`、`x86_64`；`minSdk 26`（Android 8.0），`targetSdk 34`，`compileSdk 36`
 
-> **1.1.0 更新摘要**
+> **1.2.0 更新摘要（本轮最新，全部构建与 245 项单测通过）**
+> - **极简去框、去直角、去解释文字**：主界面移除外框卡片、四角括线、hairline 分隔线与功能说明段落；分段器、按钮、开关轨道、滑块游标、进度与波形柱全面圆角/圆形化（`CircleShape` + 圆头柱），仅保留黑白灰 `fg`/`bg`/`tonal` 色阶，`danger` 仅用于错误、削波与破坏性操作；图标与图形按钮补齐不可见中文 `semantics` `contentDescription`。
+> - **合成台与底部胶囊导航**：底部三 tab 改为悬浮 `CircleShape` 胶囊，内部实心药丸由 `Animatable` + `spring` 平滑滑动并反色文字；二级页 push/pop 带视差位移与淡入淡出。编辑器改为无边框开放输入，只有文字时才淡入纯数字字数与圆形清空钮；中央 62dp 大圆钮在结果就绪态恒为播放/停止（外圈进度圆弧 + 完成涟漪），文字修改后在右侧「重新合成」圆钮弹出小圆点提示（无文字提示）；波形支持点按/拖动 seek（圆点播放头 + 光晕 + 悬浮时间胶囊），右上角保留 `Share` 与详情 `More` 小圆钮。
+> - **用动效替代文字说明**：声音面板改为 5 枚等宽音色胶囊 + 按真实 RBJ biquad 频响计算并弹簧形变的曲线（带巡航光珠，`ToneCurveMorph`）+ 语速节奏胶囊预览与音高正弦波预览；克隆参考音质用 7 根能量胶囊 `QualityMeter` 表达电平与削波；高级参数主页面只留胶囊分段器、数值胶囊与滑块，点参数旁 `ⓘ` 小圆钮才弹出带专属动效图形的圆角面板（17 种 `ParamVisualizer`，仅含范围/默认值/生效方式三行事实行，无段落解释文字）；NNAPI 不可用提示收敛为一行 tonal 小胶囊；版本行连点改为 7 个依次点亮的小圆点。`TonePreset.hint` 与 `ReferenceQuality.advice` 字段在数据模型中原样保留，未删除。
+> - **图标几何与交互细节修复**：修复 `Icons.kt` `circle()` 第二段相对圆弧的 `dx` 符号（应为 `-2r` 而非 `+2r`），一次性修复 `Info` 外圈、`Settings` 滑杆圆钮与 `Share` 三节点圆此前只画上半拱的问题；修复合成文本首尾空格与 `result.text`（控制器已 `trim`）不一致导致合成完成后中央大圆钮不切换为播放的问题。新增 `PlaybackPolicy.seekWindow` 波形定位切片与播放器繁忙（`PLAYER_BUSY`）150 ms 自动重试一次。
+> - **1.1.0 音频与引擎修复全部保留**（未改动模型采样逻辑）：
+>   - **杂音/爆音根因修复**：① `PcmWav` 负半波按有符号 16 位读取（修复半波整流噪声）并带回归测试；② 参考音频（录音/导入/保存编码前）统一 `ReferenceAudio.clean`（静音裁剪 → 去直流 → 60 Hz 高通 → 软限幅 → 首尾淡化 → −3 dBFS 归一）；③ 录音优先 `UNPROCESSED` 音源并逐级回退、采样率逐级回退；④ 流式 `AudioTrack` 固定引擎原生 44.1 kHz，含 200 ms 预缓冲、暂停/恢复、`DEAD_OBJECT` 自动重建。
+>   - **专业音色与引擎优化**：5 档 `TonePreset`（自然/温暖/清晰/低沉/明亮，RBJ biquad 双精度分块状态保持）覆盖结果、流式播放与导出；`copySegmentsFromTensor` 绝对下标逐元素拷贝、decoder 复用 direct `LongBuffer` 与 `FloatArray`（关闭引擎时释放）；JVM 探针对比优化前后 WAV 逐样本 bit 一致（max diff = 0）。
+>   - **音频专项测试**：`AudioPipelineScenarioTest`（13 项）继续覆盖 6 种手机采集采样率、过载/直流/工频干扰、低电平与底噪、静音与过短录音、7 种导入采样率、4 种导出采样率 × 5 档音色、30 s 长录音与 45 s 截断、12 次连续生成确定性与相互独立、流式分块 EQ 与离线 EQ 等价、PCM16 负样本符号往返、耳机/扬声器 WAV 头采样率解码。
 > - **杂音/爆音根因修复**：① `PcmWav` 读取 PCM16 时未做符号扩展，所有负半波样本被读成 +1.0～+2.0 的正向尖峰——试听/历史回放/克隆试听都会把正常音频放成半波整流的满幅噪声（`AudioTrack` 日志曾记录整段 53,248 帧全部写入）；现已按有符号 16 位读取并有回归测试。② 参考音频（录音 / 导入 / 保存编码前）统一经过 `ReferenceAudio.clean`：静音裁剪 → 去直流 → 60 Hz 高通 → 过载软限幅 → 首尾淡化 → −3 dBFS 归一，并给出「音质良好 / 音量偏小 / 检测到削波 / 近乎无声」判读；克隆页直接显示判读结果。③ 录音优先 `UNPROCESSED` 音源并逐级回退 `MIC → VOICE_RECOGNITION → DEFAULT`，采样率 `[原生, 48000, 44100]` 逐级回退，统计峰值与削波。④ 流式播放始终按引擎原生 44.1 kHz 打开 `AudioTrack`（此前误用输出采样率，非 44.1 kHz 设置时变调）；播放器增加 200 ms 预缓冲、暂停/恢复、`DEAD_OBJECT` 自动重建（最多 2 次）。
 > - **专业音色系统**：新增 5 档音色风格——自然（旁路）/ 温暖 / 清晰 / 低沉 / 明亮，基于 RBJ biquad 级联均衡（双精度、流式分块状态保持，16k–48k 采样率一致），在合成结果、流式实时播放（分块 EQ + 软膝限幅）、导出 WAV 中统一生效；在合成台「声音」面板与音色库顶部可选择，高级面板同步新增第 17 项参数「音色风格」。
 > - **引擎深度优化**：`copySegmentsFromTensor` 改为绝对下标逐元素拷贝（去掉每段 `duplicate` 临时数组）；decoder 复用 direct `LongBuffer` 输入与输出 `FloatArray`（含流式 `decodeWindow`），关闭引擎时释放；不修改采样/解码数学逻辑，JVM 探针对比优化前后 WAV **逐样本 bit 一致**（max diff = 0）。
@@ -22,7 +30,7 @@
 
 ```bash
 # 1) 安装（任选其一）
-adb install -r dist/Audio8-TTS-1.1.0-release-debugsigned.apk
+adb install -r dist/Audio8-TTS-1.2.0-release-debugsigned.apk
 
 # 2) 从源码构建（Windows / Linux / macOS 通用）
 ./gradlew :app:assembleDebug          # 产物 app/build/outputs/apk/debug/app-debug.apk
@@ -51,19 +59,18 @@ adb install -r dist/Audio8-TTS-1.1.0-release-debugsigned.apk
 | 音色风格（听感） | 自然 / 温暖 / 清晰 / 低沉 / 明亮（均衡 + 流式软限幅，结果与导出统一） | 同左 | `TonePreset` + `ToneEqualizer` + `AudioEffects` |
 | 模型许可 | Audio8 Community License v1.0（非 Apache；年营收 ≥ 200 万美元的商业使用需另行授权；再分发须保留许可与署名，禁止未经同意的冒充） | Apache 2.0 | `licenses/`、APK 资产 `assets/licenses/` |
 
-**关于「语言选择」的如实说明**：官方导出的两份 ONNX 图都没有语言 ID 输入（`OnnxTtsEngine` 的 `SynthesisRequest` 无 language 字段，官方 Python runtime 同样如此），模型按输入文本与参考音色自动处理语言。UI 中的语言选择只用于**标注本次结果与历史记录**，合成页已写明「所选语言用于结果标注；官方 ONNX 图没有语言条件输入，实际发音由文本与参考音色决定」。没有假装成可选语言条件。
+**关于「语言选择」的如实说明**：官方导出的两份 ONNX 图都没有语言 ID 输入（`OnnxTtsEngine` 的 `SynthesisRequest` 无 language 字段，官方 Python runtime 同样如此），模型按输入文本与参考音色自动处理语言。UI 中的语言选择只用于**标注本次结果与历史记录**（声音面板中以小标签「标注语言」标明用途，不在主界面堆叠解释文字；官方 ONNX 图没有语言条件输入，实际发音由文本与参考音色决定）。没有假装成可选语言条件。
 
-**UI 中的能力标注**：模型页支持矩阵、合成台模型卡脚注均标明两款模型在语言/克隆/44.1 kHz/流式上一致，差别仅在体积与默认音色；两款模型未下载时都不可选，无对应音色时不可合成，不会假装可用。
+**UI 中的能力标注**：模型页与模型详情保留硬件/规格事实行；合成台主界面不堆叠说明文字，仅通过模型胶囊圆点、行内禁用态与必要弹窗/错误提示表达可用状态；两款模型未下载时都不可选，无对应音色时不可合成，不会假装可用。
 
-### 页面（1.1.0 翻新后）
-- **合成台**：文本输入（0–200 字建议，清空按钮随输入淡入）、模型胶囊（脉动状态点 + 下载/校验进度细线）、音色选择、声音摘要（如「温暖 · 1.00× · 中文」）、开始/取消合成、实时声波舞台（由引擎回传的真实分块 RMS 驱动；完成态波形逐条升起，播放时从左到右连续扫亮并带播放头光晕；生成态呼吸点与扫描拖尾）、试听/停止、导出 WAV（SAF）、分享（FileProvider）、耗时与 RTF 指标卡。
-- **声音面板**：顶部新增「音色风格」选择（5 个胶囊 + 5 段观感曲线 + 一句听感说明），下方为语速、音高、语言标注、流式输出。
-- **音色库**：顶部「音色风格」横条；0.1B 默认音色与已保存克隆音色，试听参考（播放中显示均衡器条）、删除；无音频文件的默认音色仅可选用。
-- **克隆流程**：麦克风录音（`RECORD_AUDIO` 运行时权限，音源 `UNPROCESSED → MIC → VOICE_RECOGNITION → DEFAULT`、采样率逐级回退，最长 30 s，录音态脉动计时点）或导入音频（WAV 原生解码；MP3/FLAC/M4A 等经 `MediaExtractor + MediaCodec`），试听、参考质量判读条（音质良好/音量偏小/检测到削波/近乎无声）、填写参考原文与名称、编码保存（进度写入按钮底部细线）、删除。
-- **模型与下载**：硬件快照、推荐（模型/量化/大小/预计内存/预计速度/理由）、可选 CPU 基准测试、0.1B 与 0.6B 下载状态机（未下载/下载中/已暂停/校验中/已安装/加载中/失败）与进度、速度、ETA、当前源/文件、断点续传、取消、校验、重试、下载源列表（可上移/重置）。
-- **历史记录**：最多 200 条，记录文本、模型、量化、音色、采样率、时长、首包、RTF、冷启动、峰值内存；试听、导出 WAV、删除、清空。
-- **设置**：主题（跟随系统/浅色/深色）、仅 Wi-Fi 下载、存储占用与清理历史音频、隐私说明、版本号（连点 7 次解锁高级面板）。
-- **隐藏高级面板**：17 项参数，见第 4 节。
+### 页面（1.2.0 极简胶囊与动效重构后）
+- **合成台**：顶部 `ModelCapsule`（状态圆点 + 精度胶囊 + 右箭头）与右上设置滑杆圆钮；音色/声音两行无分隔线选择行（右侧值加粗 + 15dp 小箭头）；开放编辑器（17sp，占位「输入要合成的文字」，纯数字字数与圆形清空钮）；中央波形舞台无框，左上 `StudioStatusOrb` 状态圆点动画（待机呼吸、生成中转弧、完成打勾），右上等宽时间读数与 `Share`/`More` 圆钮；完成态真实波形 + 圆点播放头扫亮，待机态圆头胶囊点阵缓慢呼吸，生成态圆头柱与扩散涟漪；底部三圆钮 Dock（导出 / 播放或合成或取消 / 旋转重合成）与悬浮胶囊底栏。
+- **声音面板**：5 枚等宽音色胶囊 + `ToneCurveMorph` 真实频响曲线与巡航光珠；语速配疏密跳动的胶囊预览、音高配正弦波频率预览；「标注语言」胶囊组与「流式输出」开关。
+- **音色库**：顶部 5 音色药丸横条；列表行为圆角 tonal 选中底 + 圆形试听钮（播放中反色带进度圆弧，无参考 WAV 的默认音色用柔和 `tonal` 底禁用而非深灰）+ 名称与简短元信息（「默认」「克隆 · 3.3 s」）+ `More` 菜单；右上 `+` 新建音色与设置图标。
+- **克隆流程**：两个 72dp 大圆钮（实心录音 Mic、tonal 导入）与下划线字段；有参考音频时显示 52dp 播放圆钮、可点按定位的 `PreviewWaveform` 与 7 根能量胶囊 `QualityMeter`（削波用 `c.danger`），保留 0.5–30 s 时长校验与「保存音色」胶囊。
+- **模型与下载**：硬件摘要、模型安装状态（`✓` 与「校验」胶囊右对齐，隐藏冗长 sha256 列表）、分卷/续传/SHA-256 下载面板与下载源列表（已去 hairline 与多余「当前」文字）。
+- **历史记录**：去方框高亮改 26dp 圆角 tonal 行、圆形播放钮、右上垃圾桶清空图标钮、详情圆角弹窗。
+- **设置与高级参数**：去 hairline 分段列表与胶囊分段器；版本行连点 7 个小圆点依次点亮解锁高级参数；17 项参数主页只保留控件，点 `ⓘ` 弹出 17 种动效可视化图形 + 3 行事实行的无段落说明弹窗，支持恢复单项默认、恢复全部默认、导入/导出 JSON（schema v2，兼容 v1）。
 
 ## 3. 推理引擎（真实计算，无 mock）
 
@@ -98,7 +105,7 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 
 ## 4. 高级面板（17 项参数）
 
-入口：设置页版本行连点 7 次 → 高级面板。每项显示默认值、范围、说明与生效方式；支持恢复默认、导出 JSON、导入 JSON（严格校验，越界或未知字段拒绝并给出错误）、重载引擎。写入持久化（`advanced_settings_json`）。
+入口：设置页「高级参数」行，或连点「版本」行 7 次（未解锁时依次点亮 7 个小圆点，解锁后直接打开高级参数）。主页只显示名称、`ⓘ` 小圆钮与胶囊/滑块控件；点 `ⓘ` 弹出圆角动效面板：顶部为该参数的实时动效图形（17 种 `ParamVisualizer`），下方为范围、默认值、生效方式三行事实行与「恢复此项默认」按钮，不展示长段解释文字。右上角「更多操作」菜单支持恢复全部默认、导出 JSON、导入 JSON（严格校验，越界或未知字段拒绝并给出错误）、重载引擎。写入持久化（`advanced_settings_json`）。
 
 | 参数 | 默认 | 范围 | 生效 | 说明 |
 |---|---|---|---|---|
@@ -155,25 +162,37 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 
 ## 7. 权限、隐私与离线
 
-- 仅声明 3 个权限：`INTERNET`、`ACCESS_NETWORK_STATE`（仅用于 0.6B 下载与仅 Wi-Fi 策略）、`RECORD_AUDIO`（仅克隆录音时运行时申请）。文件导入/导出使用系统文档选择器（SAF），分享使用 `FileProvider`（`cache/audio8-share/`），无需存储权限。
+- 仅声明 4 个权限：`INTERNET`、`ACCESS_NETWORK_STATE`（仅用于模型与更新检查/下载与仅 Wi-Fi 策略）、`RECORD_AUDIO`（仅克隆录音时运行时申请）、`REQUEST_INSTALL_PACKAGES`（仅用于安装内置更新模块下载并通过 SHA-256 校验的应用自身 APK，不用于安装其他来源）。文件导入/导出使用系统文档选择器（SAF），分享与更新安装包通过 `FileProvider`（`cache/audio8-share/`、`files/audio8/update/`），无需存储权限。
 - 合成、克隆编码、播放、历史、音色库全部在本机完成；没有分析 SDK、没有遥测、没有上传代码路径。首次使用前显示隐私门，需点「同意并开始使用」。
 - 参考音频与音色（`files/audio8/voices/<id>/codes.bin`、`reference.wav`、`meta.json`）、合成 WAV（`files/audio8/output/`）、历史（`history.json`）只存应用私有目录；卸载即清除。设置页显示占用并可清理历史音频。
 
+### 7.1 应用更新（移植自 PaperLens 的更新模块）
+
+`core/.../update/` 提供纯 Kotlin 核心（版本比较、GitHub Release 清单解析、带 Range 续传的 APK 下载与 SHA-256 校验、待安装元数据与启动自检），`app/.../update/UpdateManager.kt` 复刻 PaperLens 的状态机与策略，`app/.../ui/update/` 是黑白极简风格的三块界面（设置页「应用更新」区、更新卡片、底部更新面板）。
+
+- **状态机**（与 PaperLens 一致）：`idle → checking → available → downloading → ready → error`；`ready` 后交给系统安装器完成覆盖安装。
+- **更新通道**：GitHub Releases 最新发布 `https://api.github.com/repos/HanQingHub/Audio8-TTS/releases/latest`，取 `tag_name`、`body`（更新日志，按轻量 Markdown 渲染）、APK 资产与 `digest`（`sha256:`）；远端版本不大于 `Audio8AppInfo.VERSION_NAME` 即判定「已是最新」。
+- **更新策略**（设备级持久化 `update_policy`）：`询问`（默认，发现新版本弹出更新面板）/ `自动`（发现后后台下载，完成后弹出面板）/ `关闭`（启动不自动检查，仍可手动检查）；启动 3 s 后按策略自动检查一次，手动检查失败会在全局提示条给出原因。
+- **下载与校验**：APK 落在 `files/audio8/update/<asset>.apk`，先写 `.part`；中断/取消保留分片、重试时用 HTTP `Range` 续传（服务端忽略 Range 时自动归零重下）；完成后校验文件大小与 SHA-256，再原子改名；取消会立即关闭活动连接，分片随即清理；进度按 200 ms 窗口平滑计算速度与剩余时间。
+- **安装**：`ready` 时若未授予「安装未知应用」权限，按钮显示「去允许安装」并跳转系统 `ACTION_MANAGE_UNKNOWN_APP_SOURCES` 页面，返回后通过 `host` 回调自动刷新为「安装更新」；点击后经 `FileProvider`（`fileprovider` / `audio8-update`）调起系统 `PackageInstaller`，由用户确认覆盖安装（Android 不允许静默安装）。模型、音色、历史都在应用私有目录，覆盖安装不受影响。
+- **启动自检**（PaperLens `startup_check` 的 Android 对应物）：下载完成即写入 `update/pending.json`；下次启动时若当前版本已不低于待安装版本，清理缓存；若缓存 APK 仍完整且版本更高，直接恢复「更新就绪」卡片；若缓存损坏则清除并提示重新检查。
+- **界面**：设置页「应用更新」区包含当前版本（等宽大号数字）、状态点与状态文案、上次检查时间、`检查更新` 按钮、`更新策略` 分段控件与策略说明，以及随状态展开的更新卡片（`v当前 → v目标`、下载进度条/速度/剩余时间、校验结果、`更新详情/立即更新/查看进度/取消下载/安装更新/重试下载`）；底部更新面板展示版本对照、安装包大小、发布时间、SHA-256 摘要、可滚动的 Markdown 更新日志、进度块与随阶段变化的操作按钮。
+- **实测（emulator-5554，Android 14 x86_64）**：debug 构建检查真实 GitHub API 得到「已是最新版本」（v1.1.0）；临时以 `1.0.0` 构建验证「发现新版本 v1.1.0」→ 更新面板与日志渲染 → `立即更新` 下载进度（实测 19 KB/s 网络下进度、速度、剩余时间持续刷新，模拟器到 GitHub CDN 很慢）→ `取消下载` 立即回到 available 并清空 `.part`；写入模拟的 `pending.json` 后冷启动进入「更新就绪」并显示大小校验，点击「去允许安装」跳到系统授权页，授权返回后按钮自动变为「安装更新」，点击成功调起 `com.android.packageinstaller`。验证用临时降版本改动已还原为 `1.1.0 (2)`。
+
 ## 8. 验收与未验证边界
 
-### 8.1 构建与测试（1.1.0 最终源码，全部通过）
+### 8.1 构建与测试（1.2.0 最终源码，全部通过）
 
 | 项目 | 结果 |
 |---|---|
-| `:core:test :engine:test :app:testDebugUnitTest --rerun-tasks` | **201 tests，0 failures，0 errors，1 skipped**（NumpyNpyTest 中依赖本机 numpy 环境的一项），14 个测试类 |
-| `:app:assembleRelease` | BUILD SUCCESSFUL（最终源码，`dist/Audio8-TTS-1.1.0-release-debugsigned.apk`，73,762,029 字节） |
-| `adb install -r dist/Audio8-TTS-1.1.0-release-debugsigned.apk` | Success（模拟器 emulator-5554，versionCode=2 / versionName=1.1.0；旧版 v1 设置自动迁移到 schema v2） |
-| release 包冷启动并载入 0.1B | 成功（`Audio8Application ready in 152 ms`） |
-| release 包真实合成（温暖音色，非流式） | 成功：1.207 s / 44.1 kHz / 峰值 0.8414（−1.5 dBFS）/ 削波 0.000% / 首尾为 0（`screenshots/v1.1/05_result_warm_tone.png`） |
-| 试听回放 | `AudioTrack: stop(15): called with 53248 frames delivered`，与 WAV 帧数一致（53,248 帧 = 1.207 s），无异常 |
-| 导入削波参考 → 判读 → 编码保存 | 判读显示「检测到削波 · 建议重录」；保存后 `reference.wav` 由 24 kHz / 峰值 1.000 / 削波 54.43% / 直流 +0.604 变为 44.1 kHz / 峰值 0.7079 / 削波 0.00% / 直流 0 / 首尾为 0，编码后界面显示「音质良好」 |
+| `:engine:test :core:test :app:testDebugUnitTest` | **245 tests，0 failures，0 errors，1 skipped**（分模块：engine 16 / core 177 / app 52；跳过项为依赖本机特定条件的 `NumpyNpyTest` 1 项） |
+| `:app:assembleRelease` | BUILD SUCCESSFUL（`app/build/outputs/apk/release/app-release.apk`；已复制到 `dist/Audio8-TTS-1.2.0-release-debugsigned.apk`，73,860,417 字节，SHA-256 `5c1263ddf53b5862ac0216a77b71de62d7e15953baebd4636e726e96249ae054`） |
+| `adb install -r dist/Audio8-TTS-1.2.0-release-debugsigned.apk` | Success（模拟器 emulator-5554，versionCode=3 / versionName=1.2.0，覆盖安装保留原有模型、音色、历史与高级参数解锁状态） |
+| release 包实机 UI 走查与截图 | 全部页面冷启动与切页正常：深色/浅色合成完成态、播放中扫亮与 seek 定位、声音面板、音色库、历史、模型管理、存储、高级参数与动效弹窗（`screenshots/v1.2/` 12 张实拍图） |
+| 首尾空格合成文本回归验证 | 输入以空格结尾的文本合成完成后，中央大圆钮正确保持「播放」态（修复 `trim` 比较导致的按钮错态）；修改文本后右侧「重新合成」圆钮出现小圆点提示 |
 
-测试明细（1.1.0）：`AudioPipelineScenarioTest 13`（新增）、`AppSettingsCodecTest 32`（+3）、`AudioEffectsTest 9`、`ReferenceAudioTest 7`（新增）、`ResamplerTest 9`、`TonePresetTest 9`（新增）、`VoiceStoreTest 14`、`WavCodecTest 18`、`ModelDownloadManagerTest 47`、`HardwareRecommendationTest 20`、`HardwareSnapshotAndBenchmarkTest 7`、`OnnxEngineRealModelTest 4`（真实权重，JVM 桌面，本次执行通过）、`TokenizerParityTest 8`（官方 golden）、`NumpyNpyTest 4`（1 skipped）。`OnnxEngineRealModelTest` 需要 `.research/models`（不随工程分发；可用 `-Daudio8.models.dir=<dir>` 指定），缺失时会 `Assume` 跳过——本次运行中它确实执行并通过（4/4）。
+测试类明细（1.2.0，由当前 `test-results` XML 直接统计）：NumpyNpyTest 4（1 skipped）、OnnxEngineRealModelTest 4、TokenizerParityTest 8、AudioEffectsTest 9、ReferenceAudioTest 7、ResamplerTest 9、TonePresetTest 9、VoiceStoreTest 14、WavCodecTest 18、ModelDownloadManagerTest 47、HardwareRecommendationTest 20、HardwareSnapshotAndBenchmarkTest 7、PendingUpdateStoreTest 2、UpdateCheckerTest 5、UpdateDownloaderTest 12、UpdateReleaseParserTest 7、UpdateStartupTest 4、UpdateVersionTest 7、AudioPipelineScenarioTest 13、PlaybackPolicyTest 3、AppSettingsCodecTest 32、ToneCurveResponseTest 4。
+其中 1.2.0 新增 `PlaybackPolicyTest`（`streamTrackRate` 恒 44100、`streamDurationMs` 计算、`seekWindow` 切片起点/总长/非有限值与越界钳制且不修改原数组）与 `ToneCurveResponseTest`（`TonePreset.NATURAL` 全频段 ≈0 dB，`WARM`/`DEEP` 低频增益高于高频，`BRIGHT`/`CLEAR` 高频增益高于次低频，16k/24k/44.1k/48k 四种采样率下频响曲线有限且在 ±30 dB 内）。
 
 `AudioPipelineScenarioTest` 覆盖矩阵：6 种手机采集采样率（16k / 24k / 32k / 44.1k / 48k / 96k）的语音→裁剪→清洗→WAV 往返（峰值 ≤ −3 dBFS、零削波、边缘归零、判读 GOOD）；过载+直流+50 Hz 干扰的录音被判读 CLIPPED 并清洗为无削波、去直流、幂等；低电平录音判读 LOW 并提升到 −3 dBFS，底噪不被放大；静音判读 SILENT、过短录音低于 0.5 s 契约；7 种导入采样率统一为 44.1 kHz 且时长/峰值正确；4 种导出采样率 × 5 种音色的时长、峰值 ≤ 1、零削波与 PCM16 往返；30 s 长录音、45 s 导入被截到 30 s；12 次连续生成（音色 × 语速 × 音高 × 采样率交叉）全部有限、无削波、时长符合预期，重复两遍逐样本一致；流式分块 EQ 与离线 EQ 在未触限幅区等价（误差 < 1e-4）、限幅上界 ≤ knee+span；`PlaybackPolicy.streamTrackRate` 恒 44100（与 `OnnxTtsEngine.SAMPLE_RATE` 一致）、`streamDurationMs(44100) == 1000`；PCM16 负样本往返保留符号（防回归）；耳机/扬声器路径按 WAV 头采样率解码。
 
@@ -214,7 +233,7 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 | 1.1.0 音色风格 | core 单测覆盖 5 档 × 4 种采样率频响与流式分块一致性；模拟器实测「温暖」合成与试听（结果 1.207 s / 峰值 0.8414 / 重心 697 Hz / >4 kHz 能量 0.00%），UI 胶囊、曲线、摘要与音色库横条截图见 `screenshots/v1.1/` |
 | NNAPI 后端 | 代码路径存在并在设备探测为可用时开放；**未在支持 NNAPI 的真机验证**，默认关闭 |
 | 硬件推荐/基准/降级 | 推荐与硬件单测通过；0.1B 加载失败降级的代码路径在开发过程中曾实际触发并修复（API 兼容性与正则问题）；**0.6B 加载失败自动降级 0.1B 的端到端场景未在真机触发验证** |
-| 深色模式、无障碍 | 深色主题代码与语义标签已实现；截图均为浅色；未做 TalkBack 实机走查 |
+| 深色/浅色模式、无障碍 | 深色与浅色截图均已在 1.2.0 release 包实拍（`screenshots/v1.2/`）；图标与图形按钮均带中文 `contentDescription` 语义标签；未做 TalkBack 逐屏实机走查 |
 | 0.6B 包 SHA-256 | 模拟器经 ModelScope 全量下载后，下载器逐文件校验大小与 SHA-256 全部通过（清单 1,015,299,481 字节） |
 
 ## 9. 关键截图
@@ -248,15 +267,28 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 | `11_clone_encoding.png` 编码中：按钮内进度细线，「音质良好」 | `12_result_cleantest_voice.png` 用重新清洗编码的音色合成完成 |
 | `13_clone_saved_landing.png` 保存音色后回到合成台 | |
 
+### 9.2 v1.2.0 截图（release 包，模拟器，`screenshots/v1.2/`）
+
+| | |
+|---|---|
+| `01_studio_result_dark.png` 深色合成完成态：三圆钮 Dock（中央播放）、右上 Share/More、开放编辑器与纯数字字数 | `02_studio_playing_dark.png` 播放中：圆角停止键、进度圆弧、白色扫亮波形与圆点播放头光晕 |
+| `03_sound_sheet_dark.png` 声音面板：5 音色胶囊 + 频响曲线珠点 + 语速胶囊预览 + 音高正弦波 + 语言胶囊 | `05_storage_dark.png` 存储空间：4 段灰阶圆头比例条、图例圆点与完整圆环 Info 图标 |
+| `06_advanced_dark.png` 高级参数主页：胶囊分段器、圆钮滑块与语速动效小胶囊，无大框套细字 | `07_param_backend_anim.png` 推理后端动效面板：节点网络动效 + 单行 NNAPI 状态胶囊 + 三行事实行 |
+| `08_studio_result_light.png` 浅色合成结果态：黑白反相层次与胶囊底栏 | `09_param_info_dialog.png` 量化档位动效弹窗：宽台阶阶梯曲线 + 范围/默认值/生效方式 |
+| `10_history_dark.png` 历史页：圆形播放钮与 26dp 圆角行、垃圾桶图标钮 | `11_voices_dark.png` 音色库：5 音色药丸、选中 tonal 圆角行、禁用试听圆为柔和灰底 |
+| `12_settings_dark.png` 设置页下半部：v1.2.0 版本卡片、更新策略胶囊与许可事实行 | |
+
 ## 10. 目录结构与复现实验
 
 ```
 app/                    Android 应用模块（源码、资源；不内置模型权重，0.1B 与 0.6B 均在线下载）
+  update/UpdateManager.kt          应用更新状态机（移植自 PaperLens：检查→下载→就绪→安装）
+  ui/update/                       设置页「应用更新」区、更新卡片、底部更新面板、Markdown 日志渲染
 engine/                 推理引擎（纯 Kotlin/JVM，可独立测试）
-core/                   下载、硬件、音频处理、音色存储
+core/                   下载、硬件、音频处理、音色存储、应用更新核心（update/：版本比较、清单解析、续传下载与校验）
 dist/                   最终 release APK
 docs/                   模拟器真实合成样例 WAV
-screenshots/            关键页面截图（模拟器实拍；`mono/` 为黑白主题过程截图，`v1.1/` 为 1.1.0 翻新后截图）
+screenshots/            关键页面截图（模拟器实拍；`mono/` 为黑白主题过程截图，`v1.1/` 为 1.1.0 截图，`v1.2/` 为 1.2.0 极简胶囊版实拍截图）
 licenses/               模型许可文本（0.1B 社区许可全文）
 scripts/build_model_catalog.py   生成模型清单（大小/SHA-256/源 revision）
 .research/              开发期资料：官方参考实现、模型权重、探测记录、构建日志（不参与 Gradle 构建；体积大，可按需删除）

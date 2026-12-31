@@ -117,11 +117,11 @@ private val MonoMaterialTypography = Typography(
 )
 
 private val MonoShapes = Shapes(
-    extraSmall = RoundedCornerShape(MonoDimens.radiusSmall),
-    small = RoundedCornerShape(MonoDimens.radiusSmall),
-    medium = RoundedCornerShape(MonoDimens.radiusControl),
-    large = RoundedCornerShape(MonoDimens.radiusControl),
-    extraLarge = RoundedCornerShape(MonoDimens.radiusSheet),
+    extraSmall = RoundedCornerShape(14.dp),
+    small = RoundedCornerShape(20.dp),
+    medium = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 @Composable

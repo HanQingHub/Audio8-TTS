@@ -49,10 +49,9 @@ fun HistoryDetailSheet(
 
     MonoSheet(title = "记录详情", onDismiss = onDismiss) {
         SelectionContainer {
-            Text(entry.text, style = MonoType.body, color = c.fg)
+            Text(entry.text, style = MonoType.bodyMedium, color = c.fg)
         }
         Spacer(Modifier.height(16.dp))
-        MonoHairline()
 
         MonoFactRow("时间", UiFormat.fullDateTime(entry.createdAtEpochMs))
         MonoFactRow(

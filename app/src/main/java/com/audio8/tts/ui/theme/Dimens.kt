@@ -14,9 +14,9 @@ import androidx.compose.ui.unit.dp
 object MonoDimens {
     val pageHorizontal: Dp = 20.dp
     val maxContentWidth: Dp = 600.dp
-    val radiusControl: Dp = 12.dp
-    val radiusSmall: Dp = 8.dp
-    val radiusSheet: Dp = 24.dp
+    val radiusControl: Dp = 24.dp
+    val radiusSmall: Dp = 14.dp
+    val radiusSheet: Dp = 32.dp
     val touchMin: Dp = 48.dp
     val topBarHeight: Dp = 56.dp
     val bottomNavHeight: Dp = 56.dp

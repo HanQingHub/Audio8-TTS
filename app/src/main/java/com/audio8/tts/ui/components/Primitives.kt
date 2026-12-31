@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
@@ -393,7 +394,7 @@ fun MonoPrimaryButton(
     progress: Float? = null,
     indeterminateProgress: Boolean = false,
     danger: Boolean = false,
-    minHeight: Dp = 52.dp,
+    minHeight: Dp = 54.dp,
     contentDescription: String? = null,
 ) {
     val c = LocalMonoColors.current
@@ -411,7 +412,7 @@ fun MonoPrimaryButton(
         else -> c.bg
     }
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.965f else 1f,
+        targetValue = if (pressed && enabled) 0.955f else 1f,
         animationSpec = if (pressed) MonoMotion.press else MonoMotion.pressPop,
         label = "primaryScale",
     )
@@ -420,14 +421,14 @@ fun MonoPrimaryButton(
         animationSpec = MonoMotion.fast,
         label = "primaryPressDepth",
     )
-    val shape = RoundedCornerShape(MonoDimens.radiusControl)
+    val shape = CircleShape
     Box(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
             .background(bgColor.copy(alpha = bgColor.alpha * (1f - 0.14f * pressDepth)))
             .heightIn(min = minHeight)
-            .sizeIn(minWidth = 48.dp)
+            .sizeIn(minWidth = 56.dp)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -444,7 +445,7 @@ fun MonoPrimaryButton(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 13.dp),
         ) {
             if (loading) {
                 MonoActivityIndicator(color = textColor, size = 15.dp)
@@ -452,7 +453,7 @@ fun MonoPrimaryButton(
             }
             Text(
                 text = text,
-                style = MonoType.bodyMedium,
+                style = MonoType.buttonStrong,
                 color = textColor,
                 maxLines = 1,
                 softWrap = false,
@@ -462,9 +463,13 @@ fun MonoPrimaryButton(
         if (progress != null || indeterminateProgress) {
             MonoLinearProgress(
                 progress = progress,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                color = textColor.copy(alpha = 0.8f),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 24.dp, vertical = 6.dp)
+                    .height(3.dp),
+                color = textColor.copy(alpha = 0.85f),
                 trackColor = Color.Transparent,
+                height = 3.dp,
             )
         }
     }
@@ -476,30 +481,37 @@ fun MonoSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    minHeight: Dp = 48.dp,
+    minHeight: Dp = 50.dp,
     strongBorder: Boolean = false,
     contentColor: Color? = null,
     loading: Boolean = false,
     contentDescription: String? = null,
 ) {
     val c = LocalMonoColors.current
-    val shape = RoundedCornerShape(MonoDimens.radiusControl)
+    val isDangerTint = contentColor == c.danger
+    val bgFill by animateColorAsState(
+        targetValue = when {
+            !enabled -> c.fg.copy(alpha = 0.04f)
+            isDangerTint -> c.danger.copy(alpha = 0.12f)
+            strongBorder -> c.tonalStrong
+            else -> c.tonal
+        },
+        animationSpec = MonoMotion.fastColor,
+        label = "secondaryBg",
+    )
+    val shape = CircleShape
     Box(
         modifier
-            .sizeIn(minWidth = 48.dp)
+            .sizeIn(minWidth = 52.dp)
             .heightIn(min = minHeight)
             .monoClickable(
                 shape = shape,
-                scaleOnPress = 0.98f,
+                scaleOnPress = 0.96f,
                 enabled = enabled,
                 onClickLabel = contentDescription,
                 onClick = onClick,
             )
-            .border(
-                width = 1.dp,
-                color = if (strongBorder && enabled) c.hairlineStrong else c.hairline,
-                shape = shape,
-            )
+            .background(bgFill, shape)
             .semantics(mergeDescendants = true) {
                 if (contentDescription != null) this.contentDescription = contentDescription
             },
@@ -508,7 +520,7 @@ fun MonoSecondaryButton(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp),
         ) {
             if (loading) {
                 MonoActivityIndicator(size = 14.dp, color = contentColor ?: c.fg)
@@ -516,7 +528,7 @@ fun MonoSecondaryButton(
             }
             Text(
                 text = text,
-                style = MonoType.label,
+                style = MonoType.button,
                 color = when {
                     !enabled -> c.fgTertiary
                     contentColor != null -> contentColor
@@ -542,10 +554,11 @@ fun MonoTextButton(
     val c = LocalMonoColors.current
     Box(
         modifier
-            .heightIn(min = 48.dp)
-            .sizeIn(minWidth = 48.dp)
+            .heightIn(min = 42.dp)
+            .sizeIn(minWidth = 44.dp)
             .monoClickable(
-                shape = RoundedCornerShape(MonoDimens.radiusSmall),
+                shape = CircleShape,
+                scaleOnPress = 0.94f,
                 enabled = enabled,
                 onClickLabel = contentDescription,
                 onClick = onClick,
@@ -559,7 +572,7 @@ fun MonoTextButton(
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Clip,
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
         )
     }
 }
@@ -573,15 +586,38 @@ fun MonoIconButton(
     enabled: Boolean = true,
     tint: Color = LocalMonoColors.current.fg,
     iconSize: Dp = 20.dp,
+    size: Dp = 44.dp,
+    filled: Boolean = false,
 ) {
     val c = LocalMonoColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val bgAlpha by animateFloatAsState(
+        targetValue = when {
+            !filled && !pressed -> 0f
+            pressed -> 0.11f
+            else -> 0.065f
+        },
+        animationSpec = MonoMotion.fast,
+        label = "iconBtnHalo",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.86f else 1f,
+        animationSpec = if (pressed) MonoMotion.pressIn else MonoMotion.pressPop,
+        label = "iconBtnScale",
+    )
     Box(
         modifier
-            .size(48.dp)
-            .monoClickable(
-                shape = CircleShape,
-                scaleOnPress = 0.92f,
+            .size(size)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(CircleShape)
+            .background(c.fg.copy(alpha = bgAlpha))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
                 enabled = enabled,
+                role = Role.Button,
+                onClickLabel = contentDescription,
                 onClick = onClick,
             )
             .semantics(mergeDescendants = true) { this.contentDescription = contentDescription },
@@ -648,7 +684,7 @@ fun MonoSwitch(
             val minCx = 3.5.dp.toPx() + 10.5.dp.toPx()
             val maxCx = trackW - minCx
             drawCircle(
-                color = lerp(c.fgSecondary, c.bg, fraction),
+                color = lerp(c.fg, c.bg, fraction),
                 radius = thumbR,
                 center = Offset(minCx + (maxCx - minCx) * fraction, trackH / 2f),
             )
@@ -670,29 +706,36 @@ fun MonoSegmented(
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val animationsEnabled = LocalAnimationsEnabled.current
-    val shape = RoundedCornerShape(MonoDimens.radiusControl)
+    val shape = CircleShape
     Box(
         modifier
             .clip(shape)
-            .background(c.surface)
-            .border(1.dp, c.hairline, shape)
-            .padding(3.dp),
+            .background(c.track)
+            .padding(4.dp),
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(if (compact) 42.dp else 46.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(if (compact) 38.dp else 42.dp)) {
             val count = options.size
             val segW = constraints.maxWidth.toFloat() / count.toFloat()
             val targetOffset = selectedIndex.coerceIn(0, count - 1) * segW
             val animOffset = remember { Animatable(targetOffset) }
             LaunchedEffect(targetOffset, segW, animationsEnabled) {
                 if (!animationsEnabled) animOffset.snapTo(targetOffset)
-                else animOffset.animateTo(targetOffset, MonoMotion.move)
+                else animOffset.animateTo(
+                    targetOffset,
+                    androidx.compose.animation.core.spring(
+                        dampingRatio = 0.82f,
+                        stiffness = 420f,
+                        visibilityThreshold = 0.5f,
+                    ),
+                )
             }
             Box(
                 Modifier
                     .offset { IntOffset(animOffset.value.roundToInt(), 0) }
                     .width(with(density) { segW.toDp() })
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(9.dp))
+                    .padding(horizontal = 2.dp)
+                    .clip(CircleShape)
                     .background(c.fg),
             )
             Row(Modifier.fillMaxSize()) {
@@ -700,7 +743,7 @@ fun MonoSegmented(
                     val isSel = index == selectedIndex
                     val itemEnabled = enabledOptions.getOrElse(index) { true }
                     val labelScale by animateFloatAsState(
-                        targetValue = if (isSel) 1f else 0.93f,
+                        targetValue = if (isSel) 1f else 0.95f,
                         animationSpec = if (animationsEnabled) MonoMotion.chipPop else MonoMotion.fast,
                         label = "segLabelScale",
                     )
@@ -718,8 +761,9 @@ fun MonoSegmented(
                             .weight(1f)
                             .fillMaxHeight()
                             .monoClickable(
-                                shape = RoundedCornerShape(9.dp),
+                                shape = CircleShape,
                                 enabled = itemEnabled,
+                                scaleOnPress = 0.96f,
                                 role = Role.Tab,
                                 onClick = {
                                     if (!isSel) {
@@ -732,7 +776,7 @@ fun MonoSegmented(
                     ) {
                         Text(
                             text = label,
-                            style = if (compact) MonoType.label else MonoType.label.copy(fontSize = 15.sp),
+                            style = if (compact) MonoType.label else MonoType.button,
                             color = labelColor,
                             maxLines = 1,
                             softWrap = false,
@@ -868,6 +912,7 @@ fun MonoNumericControlRow(
     decimals: Int = 2,
     onInfo: (() -> Unit)? = null,
     contentAlpha: Float = 1f,
+    preview: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalMonoColors.current
     val haptics = LocalHapticFeedback.current
@@ -885,21 +930,21 @@ fun MonoNumericControlRow(
                 Text(label, style = MonoType.label, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (onInfo != null) {
                     Spacer(Modifier.width(2.dp))
-                    MonoIconButton(MonoIcons.Info, "查看 $label 说明", onInfo, tint = c.fgSecondary, iconSize = 15.dp)
+                    MonoIconButton(MonoIcons.Info, "查看 $label 说明", onInfo, tint = c.fgTertiary, iconSize = 14.dp, size = 34.dp)
                 }
             }
             Box(
                 Modifier
-                    .heightIn(min = 44.dp)
-                    .widthIn(min = 56.dp)
-                    .clip(RoundedCornerShape(MonoDimens.radiusSmall))
-                    .background(c.surface)
+                    .heightIn(min = 38.dp)
+                    .widthIn(min = 62.dp)
+                    .clip(CircleShape)
+                    .background(c.tonal)
                     .drawBehind {
                         val f = valueFlash.value
-                        if (f > 0.004f) drawRect(c.fg.copy(alpha = 0.16f * f))
+                        if (f > 0.004f) drawCircle(c.fg.copy(alpha = 0.08f * f), radius = size.maxDimension)
                     }
                     .monoPlainClickable(enabled = enabled, onClickLabel = "输入数值") { showInputDialog = true }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(valueText, style = MonoType.monoValue, color = c.fg, maxLines = 1, softWrap = false)
@@ -916,8 +961,9 @@ fun MonoNumericControlRow(
                     onValueChange(clean)
                 },
                 enabled = enabled && value > valueRange.start + 1e-6f,
-                tint = c.fgSecondary,
+                tint = c.fg,
                 iconSize = 18.dp,
+                size = 40.dp,
             )
             MonoSlider(
                 value = value,
@@ -937,9 +983,13 @@ fun MonoNumericControlRow(
                     onValueChange(clean)
                 },
                 enabled = enabled && value < valueRange.endInclusive - 1e-6f,
-                tint = c.fgSecondary,
+                tint = c.fg,
                 iconSize = 18.dp,
+                size = 40.dp,
             )
+        }
+        if (preview != null) {
+            preview()
         }
     }
 
@@ -1000,10 +1050,9 @@ fun MonoNumberInputDialog(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(MonoDimens.radiusControl))
-                        .background(c.bg)
-                        .border(1.dp, if (invalid) c.danger else c.hairlineStrong, RoundedCornerShape(MonoDimens.radiusControl))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (invalid) c.danger.copy(alpha = 0.12f) else c.surfacePressed)
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                 ) { inner() }
             },
         )
@@ -1070,10 +1119,9 @@ fun MonoLongInputDialog(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(MonoDimens.radiusControl))
-                        .background(c.bg)
-                        .border(1.dp, if (invalid) c.danger else c.hairlineStrong, RoundedCornerShape(MonoDimens.radiusControl))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (invalid) c.danger.copy(alpha = 0.12f) else c.surfacePressed)
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                 ) { inner() }
             },
         )
@@ -1106,11 +1154,16 @@ fun MonoUnderlineField(
 ) {
     val c = LocalMonoColors.current
     var focused by remember { mutableStateOf(false) }
+    val focusLine by animateFloatAsState(
+        targetValue = if (focused) 1f else 0f,
+        animationSpec = MonoMotion.liquid,
+        label = "fieldFocusLine",
+    )
     val lineColor by animateColorAsState(if (focused) c.fg else c.hairline, MonoMotion.fastColor, label = "fieldLine")
 
     Column(modifier.fillMaxWidth()) {
         if (label != null) {
-            Text(label, style = MonoType.label, color = c.fgSecondary)
+            Text(label, style = MonoType.meta.copy(fontWeight = FontWeight.Medium), color = c.fgSecondary)
             Spacer(Modifier.height(2.dp))
         }
         BasicTextField(
@@ -1120,7 +1173,7 @@ fun MonoUnderlineField(
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused },
             enabled = enabled,
-            textStyle = MonoType.body.copy(color = c.fg),
+            textStyle = MonoType.editorBody.copy(color = c.fg),
             cursorBrush = SolidColor(c.fg),
             minLines = minLines,
             maxLines = maxLines,
@@ -1131,13 +1184,13 @@ fun MonoUnderlineField(
                     Modifier
                         .fillMaxWidth()
                         .padding(vertical = 10.dp)
-                        .heightIn(min = 28.dp),
+                        .heightIn(min = 30.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (value.isEmpty()) {
                         Text(
                             placeholder,
-                            style = MonoType.body,
+                            style = MonoType.editorBody,
                             color = c.fgTertiary,
                             maxLines = minLines.coerceAtMost(2),
                             overflow = TextOverflow.Ellipsis,
@@ -1151,13 +1204,19 @@ fun MonoUnderlineField(
             Modifier
                 .fillMaxWidth()
                 .height(2.dp)
+                .clip(CircleShape)
+                .background(c.hairline)
                 .drawBehind {
-                    drawLine(
-                        lineColor,
-                        Offset(0f, size.height / 2f),
-                        Offset(size.width, size.height / 2f),
-                        strokeWidth = if (focused) 2f else 1f,
-                    )
+                    if (focusLine > 0.005f) {
+                        val w = size.width * focusLine
+                        drawLine(
+                            c.fg,
+                            Offset(0f, size.height / 2f),
+                            Offset(w, size.height / 2f),
+                            strokeWidth = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
                 },
         )
     }
@@ -1176,15 +1235,17 @@ fun MonoSettingRow(
     trailing: (@Composable RowScope.() -> Unit)? = null,
     showChevron: Boolean = false,
     labelColor: Color = LocalMonoColors.current.fg,
-    hairline: Boolean = true,
+    hairline: Boolean = false,
 ) {
     val c = LocalMonoColors.current
+    val rowShape = RoundedCornerShape(20.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .clip(rowShape)
+            .heightIn(min = 54.dp)
             .then(
-                if (onClick != null) Modifier.monoClickable(shape = androidx.compose.ui.graphics.RectangleShape, pressOverlay = true, onClick = onClick)
+                if (onClick != null) Modifier.monoClickable(shape = rowShape, pressOverlay = true, scaleOnPress = 0.99f, onClick = onClick)
                 else Modifier,
             )
             .then(if (hairline) Modifier.monoBottomBorder(c.hairline) else Modifier),
@@ -1201,7 +1262,7 @@ fun MonoSettingRow(
         if (value != null) {
             Text(
                 text = value,
-                style = MonoType.label.copy(fontWeight = FontWeight.Normal),
+                style = MonoType.label,
                 color = c.fgSecondary,
                 maxLines = 1,
                 softWrap = false,
@@ -1210,12 +1271,12 @@ fun MonoSettingRow(
             )
         }
         if (trailing != null) {
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             trailing()
         }
         if (showChevron) {
             Spacer(Modifier.width(2.dp))
-            Icon(MonoIcons.ChevronRight, contentDescription = null, tint = c.fgTertiary, modifier = Modifier.size(18.dp))
+            Icon(MonoIcons.ChevronRight, contentDescription = null, tint = c.fgTertiary, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -1228,10 +1289,10 @@ fun MonoSectionHeader(
 ) {
     val c = LocalMonoColors.current
     Row(
-        modifier = modifier.fillMaxWidth().padding(top = 26.dp, bottom = 6.dp),
+        modifier = modifier.fillMaxWidth().padding(top = 24.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MonoType.label, color = c.fgSecondary, modifier = Modifier.weight(1f), maxLines = 1)
+        Text(title, style = MonoType.label.copy(fontSize = 13.sp, letterSpacing = 0.4.sp), color = c.fgSecondary, modifier = Modifier.weight(1f), maxLines = 1)
         if (trailing != null) trailing()
     }
 }
@@ -1249,16 +1310,16 @@ fun MonoTopBar(
         modifier = modifier
             .fillMaxWidth()
             .height(MonoDimens.topBarHeight)
-            .padding(start = if (onBack != null) 6.dp else 20.dp, end = if (actions != null) 8.dp else 20.dp),
+            .padding(start = if (onBack != null) 8.dp else 20.dp, end = if (actions != null) 12.dp else 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            MonoIconButton(MonoIcons.ChevronLeft, "返回", onBack, iconSize = 22.dp)
+            MonoIconButton(MonoIcons.ChevronLeft, "返回", onBack, iconSize = 22.dp, size = 40.dp)
             Spacer(Modifier.width(2.dp))
         }
         Text(
             text = title,
-            style = if (large) MonoType.title else MonoType.headline.copy(fontSize = 19.sp),
+            style = if (large) MonoType.title.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold) else MonoType.headline.copy(fontSize = 20.sp),
             color = c.fg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1277,7 +1338,7 @@ fun MonoDialogShell(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalMonoColors.current
-    val shape = RoundedCornerShape(MonoDimens.radiusControl)
+    val shape = RoundedCornerShape(30.dp)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1285,13 +1346,13 @@ fun MonoDialogShell(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(
                 Modifier
-                    .padding(horizontal = 28.dp)
+                    .padding(horizontal = 24.dp)
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()
+                    .shadow(18.dp, shape, clip = false)
                     .clip(shape)
                     .background(c.surface)
-                    .border(1.dp, c.hairlineStrong, shape)
-                    .padding(20.dp),
+                    .padding(24.dp),
             ) {
                 Text(title, style = MonoType.headline, color = c.fg)
                 Spacer(Modifier.height(14.dp))
@@ -1340,10 +1401,10 @@ fun MonoDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         containerColor = c.surface,
-        shape = RoundedCornerShape(MonoDimens.radiusControl),
-        border = BorderStroke(1.dp, c.hairlineStrong),
+        shape = RoundedCornerShape(24.dp),
+        border = null,
         tonalElevation = 0.dp,
-        shadowElevation = 6.dp,
+        shadowElevation = 12.dp,
     ) {
         items.forEach { (label, enabled, action) ->
             DropdownMenuItem(

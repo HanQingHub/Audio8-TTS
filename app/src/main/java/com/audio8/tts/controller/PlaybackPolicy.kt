@@ -30,4 +30,22 @@ internal object PlaybackPolicy {
 
     /** Playback clock: milliseconds elapsed for [frames] native-rate frames played on the stream track. */
     fun streamDurationMs(frames: Long): Long = frames * 1000L / NATIVE_STREAM_RATE
+
+    /** Result of slicing PCM for a seek so playback starts at [fraction] while reporting full duration. */
+    data class SeekWindow(val samples: FloatArray, val baseMs: Long, val totalMs: Long)
+
+    /**
+     * Returns the slice of [samples] from [fraction] (clamped to 0..0.995 so seeking never lands past
+     * EOF) to the end, together with the start offset in ms and the total file duration in ms.
+     * Callers report `positionMs = baseMs + sliceProgress * (totalMs - baseMs)`.
+     */
+    fun seekWindow(samples: FloatArray, sampleRate: Int, fraction: Float): SeekWindow {
+        require(sampleRate > 0) { "sampleRate must be positive" }
+        val totalMs = samples.size * 1000L / sampleRate
+        if (samples.isEmpty()) return SeekWindow(FloatArray(0), 0L, 0L)
+        val f = if (fraction.isFinite()) fraction.coerceIn(0f, 0.995f) else 0f
+        val start = ((samples.size * f).toInt()).coerceIn(0, samples.size - 1)
+        val slice = samples.copyOfRange(start, samples.size)
+        return SeekWindow(slice, start * 1000L / sampleRate, totalMs)
+    }
 }

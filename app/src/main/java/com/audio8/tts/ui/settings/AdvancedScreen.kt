@@ -1,5 +1,7 @@
 package com.audio8.tts.ui.settings
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -69,6 +71,12 @@ import com.audio8.tts.ui.components.MonoSwitch
 import com.audio8.tts.ui.components.MonoTextButton
 import com.audio8.tts.ui.components.MonoTopBar
 import com.audio8.tts.ui.components.monoPlainClickable
+import com.audio8.tts.ui.components.MonoSecondaryButton
+import com.audio8.tts.ui.components.ParamVisualizer
+import com.audio8.tts.ui.components.PitchPreview
+import com.audio8.tts.ui.components.SpeechRatePreview
+import com.audio8.tts.ui.components.ToneCurveMorph
+import com.audio8.tts.ui.components.monoClickable
 import com.audio8.tts.ui.isModelInstalled
 import com.audio8.tts.ui.theme.LocalMonoColors
 import com.audio8.tts.ui.theme.MonoMotion
@@ -194,7 +202,6 @@ fun AdvancedScreen(
 
                 // Group 1: 模型与运行时
                 MonoSectionHeader("模型与运行时")
-                GroupHairline()
 
                 ParamSegmentRow(
                     label = AdvancedParameters.info(AdvancedParamKey.MODEL).label,
@@ -210,7 +217,6 @@ fun AdvancedScreen(
                     },
                     onInfo = { infoKey = AdvancedParamKey.MODEL },
                 )
-                MonoHairline()
 
                 ParamSegmentRow(
                     label = AdvancedParameters.info(AdvancedParamKey.BACKEND).label,
@@ -223,7 +229,6 @@ fun AdvancedScreen(
                     },
                     onInfo = { infoKey = AdvancedParamKey.BACKEND },
                 )
-                MonoHairline()
 
                 ParamSegmentRow(
                     label = AdvancedParameters.info(AdvancedParamKey.QUANTIZATION).label,
@@ -237,7 +242,6 @@ fun AdvancedScreen(
                     onInfo = { infoKey = AdvancedParamKey.QUANTIZATION },
                     footer = quantizationMismatchText(state),
                 )
-                MonoHairline()
 
                 MonoNumericControlRow(
                     label = AdvancedParameters.info(AdvancedParamKey.THREADS).label,
@@ -249,11 +253,9 @@ fun AdvancedScreen(
                     onValueChange = { actions.onThreadsChange(it.roundToInt()) },
                     onInfo = { infoKey = AdvancedParamKey.THREADS },
                 )
-                MonoHairline()
 
                 // Group 2: 音频输出
                 MonoSectionHeader("音频输出")
-                GroupHairline()
 
                 ParamSegmentRow(
                     label = AdvancedParameters.info(AdvancedParamKey.SAMPLE_RATE).label,
@@ -272,7 +274,6 @@ fun AdvancedScreen(
                     },
                     onInfo = { infoKey = AdvancedParamKey.SAMPLE_RATE },
                 )
-                MonoHairline()
 
                 MonoNumericControlRow(
                     label = AdvancedParameters.info(AdvancedParamKey.SPEECH_RATE).label,
@@ -283,8 +284,13 @@ fun AdvancedScreen(
                     decimals = 2,
                     onValueChange = actions.onSpeechRateChange,
                     onInfo = { infoKey = AdvancedParamKey.SPEECH_RATE },
+                    preview = {
+                        SpeechRatePreview(
+                            speechRate = s.speechRate,
+                            modifier = Modifier.fillMaxWidth().height(24.dp).padding(horizontal = 44.dp),
+                        )
+                    },
                 )
-                MonoHairline()
 
                 MonoNumericControlRow(
                     label = AdvancedParameters.info(AdvancedParamKey.PITCH_SEMITONES).label,
@@ -295,8 +301,13 @@ fun AdvancedScreen(
                     decimals = 0,
                     onValueChange = actions.onPitchSemitonesChange,
                     onInfo = { infoKey = AdvancedParamKey.PITCH_SEMITONES },
+                    preview = {
+                        PitchPreview(
+                            semitones = s.pitchSemitones,
+                            modifier = Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 44.dp),
+                        )
+                    },
                 )
-                MonoHairline()
 
                 ParamSwitchRow(
                     label = AdvancedParameters.info(AdvancedParamKey.VOLUME_NORMALIZATION).label,
@@ -304,7 +315,6 @@ fun AdvancedScreen(
                     onCheckedChange = actions.onVolumeNormalizationChange,
                     onInfo = { infoKey = AdvancedParamKey.VOLUME_NORMALIZATION },
                 )
-                MonoHairline()
 
                 ParamSegmentRow(
                     label = AdvancedParameters.info(AdvancedParamKey.TONE).label,
@@ -316,11 +326,16 @@ fun AdvancedScreen(
                         actions.onToneChange(com.audio8.tts.audio.TonePreset.entries[idx])
                     },
                     onInfo = { infoKey = AdvancedParamKey.TONE },
+                    preview = {
+                        ToneCurveMorph(
+                            tone = s.tone,
+                            modifier = Modifier.fillMaxWidth().height(52.dp).padding(top = 4.dp),
+                        )
+                    },
                 )
 
                 // Group 3: 采样
                 MonoSectionHeader("采样")
-                GroupHairline()
 
                 MonoNumericControlRow(
                     label = "temperature",
@@ -332,7 +347,6 @@ fun AdvancedScreen(
                     onValueChange = actions.onTemperatureChange,
                     onInfo = { infoKey = AdvancedParamKey.TEMPERATURE },
                 )
-                MonoHairline()
 
                 MonoNumericControlRow(
                     label = "top_p",
@@ -344,7 +358,6 @@ fun AdvancedScreen(
                     onValueChange = actions.onTopPChange,
                     onInfo = { infoKey = AdvancedParamKey.TOP_P },
                 )
-                MonoHairline()
 
                 MonoNumericControlRow(
                     label = "top_k",
@@ -356,7 +369,6 @@ fun AdvancedScreen(
                     onValueChange = { actions.onTopKChange(it.roundToInt()) },
                     onInfo = { infoKey = AdvancedParamKey.TOP_K },
                 )
-                MonoHairline()
 
                 MonoNumericControlRow(
                     label = "repetition_penalty",
@@ -368,7 +380,6 @@ fun AdvancedScreen(
                     onValueChange = actions.onRepetitionPenaltyChange,
                     onInfo = { infoKey = AdvancedParamKey.REPETITION_PENALTY },
                 )
-                MonoHairline()
 
                 SeedRow(
                     label = "seed",
@@ -379,7 +390,6 @@ fun AdvancedScreen(
 
                 // Group 4: 流式与上限
                 MonoSectionHeader("流式与上限")
-                GroupHairline()
 
                 MonoNumericControlRow(
                     label = AdvancedParameters.info(AdvancedParamKey.CHUNK_FRAMES).label,
@@ -392,7 +402,6 @@ fun AdvancedScreen(
                     onInfo = { infoKey = AdvancedParamKey.CHUNK_FRAMES },
                     contentAlpha = if (s.streaming) 1f else 0.45f,
                 )
-                MonoHairline()
 
                 ParamSwitchRow(
                     label = AdvancedParameters.info(AdvancedParamKey.STREAMING).label,
@@ -400,7 +409,6 @@ fun AdvancedScreen(
                     onCheckedChange = actions.onStreamingChange,
                     onInfo = { infoKey = AdvancedParamKey.STREAMING },
                 )
-                MonoHairline()
 
                 MonoNumericControlRow(
                     label = AdvancedParameters.info(AdvancedParamKey.MAX_FRAMES).label,
@@ -420,17 +428,17 @@ fun AdvancedScreen(
                 enter = expandVertically(MonoMotion.expandSize) + fadeIn(MonoMotion.crossfade),
                 exit = shrinkVertically(MonoMotion.expandSize) + fadeOut(MonoMotion.crossfade),
             ) {
-                Box(Modifier.fillMaxWidth().background(c.fg)) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 12.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 20.dp),
+                        Modifier.fillMaxWidth().clip(CircleShape).background(c.fg).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("有更改未生效", style = MonoType.bodyMedium, color = c.bg, modifier = Modifier.weight(1f))
+                        Text("待重载", style = MonoType.bodyMedium, color = c.bg, modifier = Modifier.weight(1f))
                         val canReload = !state.synthesis.phase.isActive
                         Box(
                             Modifier
                                 .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(CircleShape)
                                 .background(c.bg.copy(alpha = if (canReload) 1f else 0.6f))
                                 .monoPlainClickable(enabled = canReload, onClickLabel = "重载引擎") {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -439,7 +447,7 @@ fun AdvancedScreen(
                                 .padding(horizontal = 22.dp, vertical = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("重载引擎", style = MonoType.label, color = c.fg, maxLines = 1, softWrap = false)
+                            Text("重载", style = MonoType.label, color = c.fg, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -463,18 +471,32 @@ fun AdvancedScreen(
     infoKey?.let { key ->
         val info = AdvancedParameters.info(key)
         MonoSheet(title = info.label, onDismiss = { infoKey = null }) {
-            Text(info.description, style = MonoType.body, color = c.fg)
-            if (key == AdvancedParamKey.BACKEND && state.hardware.nnapiAvailable != true && !state.hardware.nnapiNote.isNullOrBlank()) {
-                Spacer(Modifier.height(12.dp))
-                Text("当前设备 NNAPI：${state.hardware.nnapiNote}", style = MonoType.meta, color = c.fgSecondary)
+            ParamVisualizer(
+                key = key,
+                state = state,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (key == AdvancedParamKey.BACKEND && state.hardware.nnapiAvailable != true) {
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(c.tonal)
+                        .semantics { contentDescription = state.hardware.nnapiNote ?: "NNAPI 不可用" }
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(c.fgSecondary))
+                    Spacer(Modifier.width(8.dp))
+                    Text("当前设备未开放 NNAPI 加速", style = MonoType.label, color = c.fgSecondary, maxLines = 1)
+                }
             }
             Spacer(Modifier.height(16.dp))
-            MonoHairline()
             MonoFactRow("范围", info.range, monoValue = false)
             MonoFactRow("默认值", info.defaultValue, monoValue = false)
-            MonoFactRow("生效方式", info.applyMode.label, monoValue = false, hairline = false)
-            Spacer(Modifier.height(20.dp))
-            com.audio8.tts.ui.components.MonoSecondaryButton(
+            MonoFactRow("生效方式", info.applyMode.label, monoValue = false)
+            Spacer(Modifier.height(18.dp))
+            MonoSecondaryButton(
                 text = "恢复此项默认",
                 onClick = {
                     resetOne(key)
@@ -488,7 +510,7 @@ fun AdvancedScreen(
 
 @Composable
 private fun GroupHairline() {
-    MonoHairline(color = LocalMonoColors.current.hairlineStrong)
+    Spacer(Modifier.height(4.dp))
 }
 
 private fun quantizationMismatchText(state: Audio8UiState): String? {
@@ -509,7 +531,8 @@ private fun ParamLabel(label: String, onInfo: () -> Unit, modifier: Modifier = M
             contentDescription = "查看 $label 说明",
             onClick = onInfo,
             tint = c.fgSecondary,
-            iconSize = 15.dp,
+            iconSize = 14.5.dp,
+            size = 30.dp,
         )
     }
 }
@@ -523,6 +546,7 @@ private fun ParamSegmentRow(
     onSelect: (Int) -> Unit,
     onInfo: () -> Unit,
     footer: String? = null,
+    preview: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalMonoColors.current
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -538,6 +562,10 @@ private fun ParamSegmentRow(
             modifier = Modifier.fillMaxWidth(),
             enabledOptions = enabledOptions,
         )
+        if (preview != null) {
+            Spacer(Modifier.height(4.dp))
+            preview()
+        }
         if (footer != null) {
             Spacer(Modifier.height(4.dp))
             Text(footer, style = MonoType.meta, color = c.danger, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -580,8 +608,8 @@ private fun SeedRow(
                 Modifier
                     .heightIn(min = 44.dp)
                     .widthIn(min = 88.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(c.surface)
+                    .clip(CircleShape)
+                    .background(c.tonal)
                     .monoPlainClickable(onClickLabel = "输入随机种子") { dialogOpen = true }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
@@ -597,8 +625,10 @@ private fun SeedRow(
                     onSeedChange((seed - 1L).coerceAtLeast(0L))
                 },
                 enabled = seed > 0L,
-                iconSize = 18.dp,
+                iconSize = 17.dp,
+                size = 38.dp,
                 tint = c.fgSecondary,
+                filled = true,
             )
             MonoIconButton(
                 icon = MonoIcons.Plus,
@@ -608,8 +638,10 @@ private fun SeedRow(
                     onSeedChange((seed + 1L).coerceAtMost(4294967295L))
                 },
                 enabled = seed < 4294967295L,
-                iconSize = 18.dp,
+                iconSize = 17.dp,
+                size = 38.dp,
                 tint = c.fgSecondary,
+                filled = true,
             )
         }
     }

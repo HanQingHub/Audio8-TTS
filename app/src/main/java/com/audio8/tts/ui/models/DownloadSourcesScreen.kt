@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -38,6 +39,12 @@ import com.audio8.tts.ui.components.MonoHairline
 import com.audio8.tts.ui.components.MonoIconButton
 import com.audio8.tts.ui.components.MonoIcons
 import com.audio8.tts.ui.components.MonoTextButton
+import com.audio8.tts.ui.components.MonoSecondaryButton
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.audio8.tts.ui.components.MonoTopBar
 import com.audio8.tts.ui.theme.LocalMonoColors
 import com.audio8.tts.ui.theme.MonoTheme
@@ -94,7 +101,10 @@ fun DownloadSourcesScreen(
                                 Text(src.displayName, style = MonoType.body, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (state.downloads.activeSourceId == src.id) {
                                     Spacer(Modifier.width(8.dp))
-                                    Text("当前", style = MonoType.meta, color = c.fgSecondary, maxLines = 1)
+                                    Box(
+                                        Modifier.size(5.dp).clip(CircleShape).background(c.fg)
+                                            .semantics { contentDescription = "当前使用源" },
+                                    )
                                 }
                             }
                             val sub = src.detail.ifBlank {
@@ -109,25 +119,31 @@ fun DownloadSourcesScreen(
                             contentDescription = "上移 ${src.displayName}",
                             onClick = { actions.onMoveDownloadSource(src.id, true) },
                             enabled = idx > 0,
-                            tint = if (idx > 0) c.fg else c.fgTertiary,
-                            iconSize = 20.dp,
+                            tint = c.fgSecondary,
+                            iconSize = 17.dp,
+                            size = 38.dp,
+                            filled = true,
                         )
+                        Spacer(Modifier.width(4.dp))
                         MonoIconButton(
                             icon = MonoIcons.ArrowDown,
                             contentDescription = "下移 ${src.displayName}",
                             onClick = { actions.onMoveDownloadSource(src.id, false) },
                             enabled = idx < sources.lastIndex,
-                            tint = if (idx < sources.lastIndex) c.fg else c.fgTertiary,
-                            iconSize = 20.dp,
+                            tint = c.fgSecondary,
+                            iconSize = 17.dp,
+                            size = 38.dp,
+                            filled = true,
                         )
                     }
-                    MonoHairline()
                 }
             }
 
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
-                MonoHairline(Modifier.padding(bottom = 8.dp))
-                MonoTextButton("恢复默认顺序", onClick = { confirmReset = true }, color = c.fgSecondary)
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    MonoSecondaryButton("恢复默认顺序", onClick = { confirmReset = true }, minHeight = 44.dp)
+                }
             }
         }
     }

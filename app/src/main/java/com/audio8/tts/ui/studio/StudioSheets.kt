@@ -4,6 +4,16 @@ package com.audio8.tts.ui.studio
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.heightIn
+import com.audio8.tts.ui.components.PitchPreview
+import com.audio8.tts.ui.components.SpeechRatePreview
+import com.audio8.tts.ui.components.ToneCurveMorph
+import com.audio8.tts.ui.components.monoClickable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -18,7 +28,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +54,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.audio8.tts.audio.TonePreset
 import com.audio8.tts.ui.Audio8Actions
 import com.audio8.tts.ui.Audio8Language
@@ -158,8 +168,7 @@ fun StudioModelSheet(
             Spacer(Modifier.height(8.dp))
             Text(light.error, style = MonoType.meta, color = c.danger, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
-        MonoHairline()
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
 
         // 0.6B block
         val quality = state.models.quality
@@ -227,8 +236,7 @@ fun StudioModelSheet(
             Text(quality.error, style = MonoType.meta, color = c.danger, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
 
-        Spacer(Modifier.height(12.dp))
-        MonoHairline()
+        Spacer(Modifier.height(10.dp))
         MonoSettingRow(
             label = "模型与存储管理",
             onClick = {
@@ -253,8 +261,14 @@ private fun ModelSheetBlock(
     trailing: @Composable () -> Unit,
 ) {
     val c = LocalMonoColors.current
+    val bg by animateColorAsState(if (selected) c.tonal else Color.Transparent, MonoMotion.fastColor, label = "modelBlockBg")
     Row(
-        Modifier.fillMaxWidth().monoPlainClickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(bg)
+            .monoClickable(shape = RoundedCornerShape(24.dp), pressOverlay = false, scaleOnPress = 0.985f, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -348,7 +362,7 @@ fun StudioVoiceSheet(
                         },
                         onPreview = { actions.onToggleVoicePreview(voice.id) },
                     )
-                    MonoHairline()
+                    Spacer(Modifier.height(4.dp))
                 }
             }
         }
@@ -379,23 +393,27 @@ internal fun StudioVoiceSheetRow(
 ) {
     val c = LocalMonoColors.current
     val canPreview = !voice.audioPath.isNullOrBlank()
+    val rowBg by animateColorAsState(if (selected) c.tonal else Color.Transparent, MonoMotion.fastColor, label = "voiceRowBg")
+    val rowShape = RoundedCornerShape(24.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .monoPlainClickable(onClick = onSelect)
-            .padding(vertical = 6.dp),
+            .heightIn(min = 62.dp)
+            .clip(rowShape)
+            .background(rowBg)
+            .monoClickable(shape = rowShape, pressOverlay = false, scaleOnPress = 0.985f, onClick = onSelect)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(48.dp),
+            Modifier.size(40.dp),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 Modifier
                     .size(38.dp)
-                    .border(1.dp, (if (playing || selected) c.fg else c.hairlineStrong).copy(alpha = if (canPreview) 1f else 0.3f), CircleShape)
                     .clip(CircleShape)
+                    .background(if (playing || selected) c.tonalStrong else c.tonal)
                     .semantics {
                         contentDescription = when {
                             !canPreview -> "无参考音频，不可试听 ${voice.displayName}"
@@ -414,17 +432,23 @@ internal fun StudioVoiceSheetRow(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = if (playing) MonoIcons.Stop else MonoIcons.Play,
-                    contentDescription = null,
-                    tint = c.fg.copy(alpha = if (canPreview) 1f else 0.3f),
-                    modifier = Modifier.size(16.dp),
-                )
+                AnimatedContent(
+                    targetState = playing,
+                    transitionSpec = { (fadeIn(MonoMotion.fast) + scaleIn(initialScale = 0.7f, animationSpec = MonoMotion.chipPop)) togetherWith (fadeOut(MonoMotion.fast) + scaleOut(targetScale = 0.7f, animationSpec = MonoMotion.fast)) },
+                    label = "previewIcon",
+                ) { isPlaying ->
+                    Icon(
+                        imageVector = if (isPlaying) MonoIcons.Stop else MonoIcons.Play,
+                        contentDescription = null,
+                        tint = c.fg.copy(alpha = if (canPreview) 1f else 0.3f),
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
             }
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(voice.displayName, style = MonoType.body, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(voice.displayName, style = MonoType.bodyMedium, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val meta = buildList {
                 if (voice.origin == VoiceOrigin.DEFAULT) add("默认")
                 if (voice.durationMs > 0 && canPreview) add(UiFormat.durationSec(voice.durationMs))
@@ -434,12 +458,19 @@ internal fun StudioVoiceSheetRow(
             }
         }
         if (!compatibleNow) {
-            Text("跨模型", style = MonoType.meta, color = c.fgTertiary, maxLines = 1)
-            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .background(c.tonalStrong)
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            ) {
+                Text(voice.compatibleModel.shortName, style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1)
+            }
+            Spacer(Modifier.width(6.dp))
         }
         if (selected) {
-            Icon(MonoIcons.Check, contentDescription = "当前音色", tint = c.fg, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(6.dp))
+            Icon(MonoIcons.Check, contentDescription = "当前音色", tint = c.fg, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(4.dp))
         }
     }
 }
@@ -452,11 +483,12 @@ fun StudioSoundSheet(
 ) {
     val c = LocalMonoColors.current
     val haptics = LocalHapticFeedback.current
+    val animationsEnabled = LocalAnimationsEnabled.current
     val s = state.settings
     MonoSheet(title = "声音调节", onDismiss = onDismiss) {
         TonePicker(selected = s.tone, onSelect = actions.onToneChange)
-        Spacer(Modifier.height(14.dp))
-        MonoHairline()
+
+        Spacer(Modifier.height(20.dp))
         MonoNumericControlRow(
             label = "语速",
             valueText = String.format(Locale.US, "%.2f×", s.speechRate),
@@ -465,8 +497,15 @@ fun StudioSoundSheet(
             step = 0.05f,
             decimals = 2,
             onValueChange = actions.onSpeechRateChange,
+            preview = {
+                SpeechRatePreview(
+                    speechRate = s.speechRate,
+                    modifier = Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 44.dp),
+                )
+            },
         )
-        MonoHairline()
+
+        Spacer(Modifier.height(12.dp))
         MonoNumericControlRow(
             label = "音高",
             valueText = when {
@@ -479,11 +518,21 @@ fun StudioSoundSheet(
             step = 1f,
             decimals = 0,
             onValueChange = actions.onPitchSemitonesChange,
+            preview = {
+                PitchPreview(
+                    semitones = s.pitchSemitones,
+                    modifier = Modifier.fillMaxWidth().height(32.dp).padding(horizontal = 44.dp),
+                )
+            },
         )
-        MonoHairline()
 
-        Spacer(Modifier.height(18.dp))
-        Text("结果标注语言", style = MonoType.label, color = c.fgSecondary, modifier = Modifier.padding(bottom = 8.dp))
+        Spacer(Modifier.height(20.dp))
+        Text(
+            "标注语言",
+            style = MonoType.label.copy(fontSize = 13.sp),
+            color = c.fgSecondary,
+            modifier = Modifier.padding(bottom = 10.dp),
+        )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -491,27 +540,31 @@ fun StudioSoundSheet(
         ) {
             Audio8Language.entries.forEach { lang ->
                 val selected = state.synthesis.language == lang
-                val shape = RoundedCornerShape(8.dp)
+                val shape = CircleShape
+                val bg by animateColorAsState(if (selected) c.fg else c.tonal, MonoMotion.fastColor, label = "langBg")
+                val fg by animateColorAsState(if (selected) c.bg else c.fg, MonoMotion.fastColor, label = "langFg")
+                val sc by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (selected) 1f else 0.96f,
+                    animationSpec = if (animationsEnabled) MonoMotion.chipPop else MonoMotion.fast,
+                    label = "langScale",
+                )
                 Box(
                     Modifier
-                        .heightIn(min = 46.dp)
+                        .graphicsLayer { scaleX = sc; scaleY = sc }
+                        .heightIn(min = 40.dp)
                         .clip(shape)
-                        .background(if (selected) c.fg else Color.Transparent)
-                        .then(if (!selected) Modifier.border(1.dp, c.hairline, shape) else Modifier)
-                        .monoPlainClickable(
-                            onClickLabel = "标注语言 ${lang.label}",
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                actions.onLanguageChange(lang)
-                            },
-                        )
-                        .padding(horizontal = 15.dp, vertical = 11.dp),
+                        .background(bg)
+                        .monoClickable(shape = shape, pressOverlay = false, scaleOnPress = 0.93f, onClickLabel = "标注语言 ${lang.label}", onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            actions.onLanguageChange(lang)
+                        })
+                        .padding(horizontal = 15.dp, vertical = 9.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = lang.label,
                         style = MonoType.label,
-                        color = if (selected) c.bg else c.fgSecondary,
+                        color = fg,
                         maxLines = 1,
                         softWrap = false,
                     )
@@ -531,40 +584,26 @@ fun StudioSoundSheet(
                 )
             },
         )
-
-        if (s.speechRate != 1f || s.pitchSemitones != 0f) {
-            Text(
-                "语速与音高在合成完成后应用于回放与导出",
-                style = MonoType.meta,
-                color = c.fgSecondary,
-                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-            )
-        }
+        Spacer(Modifier.height(4.dp))
     }
 }
 
-/**
- * Tone (听感) picker: five chips plus a monochrome "listening curve" that morphs between tones.
- * The curve is a qualitative profile of each preset across five bands (low → air), matching the
- * intent of the core [TonePreset] equaliser; bars spring to their new profile when the tone changes.
- */
 @Composable
 private fun TonePicker(
     selected: TonePreset,
     onSelect: (TonePreset) -> Unit,
 ) {
-    val c = LocalMonoColors.current
     val haptics = LocalHapticFeedback.current
-    Text("音色风格", style = MonoType.label, color = c.fgSecondary, modifier = Modifier.padding(bottom = 8.dp))
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         TonePreset.entries.forEach { tone ->
             ToneChip(
                 tone = tone,
                 selected = tone == selected,
+                modifier = Modifier.weight(1f),
                 onClick = {
                     if (tone != selected) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -574,19 +613,16 @@ private fun TonePicker(
             )
         }
     }
-    Spacer(Modifier.height(14.dp))
-    ToneCurveBars(tone = selected, modifier = Modifier.fillMaxWidth().height(46.dp))
-    Spacer(Modifier.height(8.dp))
-    // Cross-fade the one-line character hint so switching tones feels like a morph, not a swap.
-    androidx.compose.animation.AnimatedContent(
-        targetState = selected,
-        transitionSpec = {
-            (androidx.compose.animation.fadeIn(MonoMotion.enter) + androidx.compose.animation.slideInVertically(MonoMotion.enterOffset) { it / 3 }) togetherWith
-                (androidx.compose.animation.fadeOut(MonoMotion.exit) + androidx.compose.animation.slideOutVertically(MonoMotion.exitOffset) { -it / 3 })
-        },
-        label = "toneHint",
-    ) { tone ->
-        Text(tone.hint, style = MonoType.meta, color = c.fgSecondary, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(10.dp))
+    Box(
+        modifier = Modifier.fillMaxWidth().height(76.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        ToneCurveMorph(
+            tone = selected,
+            beadTempoScale = 1f,
+            modifier = Modifier.fillMaxWidth().height(76.dp),
+        )
     }
 }
 
@@ -594,28 +630,27 @@ private fun TonePicker(
 private fun ToneChip(
     tone: TonePreset,
     selected: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val c = LocalMonoColors.current
     val animationsEnabled = LocalAnimationsEnabled.current
-    val shape = RoundedCornerShape(8.dp)
-    val bg by animateColorAsState(if (selected) c.fg else Color.Transparent, MonoMotion.fastColor, label = "toneChipBg")
-    val borderColor by animateColorAsState(if (selected) c.fg else c.hairline, MonoMotion.fastColor, label = "toneChipBorder")
-    val contentColor by animateColorAsState(if (selected) c.bg else c.fgSecondary, MonoMotion.fastColor, label = "toneChipFg")
-    val scale by animateFloatAsState(
-        targetValue = if (selected) 1f else 0.94f,
+    val shape = CircleShape
+    val bg by animateColorAsState(if (selected) c.fg else c.tonal, MonoMotion.fastColor, label = "toneChipBg")
+    val contentColor by animateColorAsState(if (selected) c.bg else c.fg, MonoMotion.fastColor, label = "toneChipFg")
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (selected) 1f else 0.95f,
         animationSpec = if (animationsEnabled) MonoMotion.chipPop else MonoMotion.fast,
         label = "toneChipScale",
     )
     Box(
-        Modifier
+        modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .heightIn(min = 46.dp)
+            .heightIn(min = 40.dp)
             .clip(shape)
             .background(bg)
-            .border(1.dp, borderColor, shape)
-            .monoPlainClickable(onClickLabel = "音色风格 ${tone.label}", onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+            .monoClickable(shape = shape, pressOverlay = false, scaleOnPress = 0.92f, onClickLabel = "音色风格 ${tone.label}", onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -625,59 +660,6 @@ private fun ToneChip(
             maxLines = 1,
             softWrap = false,
         )
-    }
-}
-
-private fun toneProfile(tone: TonePreset): FloatArray = when (tone) {
-    TonePreset.NATURAL -> floatArrayOf(0.42f, 0.42f, 0.42f, 0.42f, 0.42f)
-    TonePreset.WARM -> floatArrayOf(0.92f, 0.80f, 0.54f, 0.38f, 0.28f)
-    TonePreset.CLEAR -> floatArrayOf(0.34f, 0.40f, 0.58f, 0.84f, 0.62f)
-    TonePreset.DEEP -> floatArrayOf(1.00f, 0.86f, 0.52f, 0.32f, 0.22f)
-    TonePreset.BRIGHT -> floatArrayOf(0.30f, 0.36f, 0.52f, 0.74f, 0.96f)
-}
-
-@Composable
-private fun ToneCurveBars(
-    tone: TonePreset,
-    modifier: Modifier = Modifier,
-) {
-    val c = LocalMonoColors.current
-    val animationsEnabled = LocalAnimationsEnabled.current
-    val profile = toneProfile(tone)
-    // One spring per band so all five bands travel and settle together, slightly over-damped.
-    val bands = (0 until 5).map { b ->
-        animateFloatAsState(
-            targetValue = profile[b],
-            animationSpec = if (animationsEnabled) MonoMotion.settle else MonoMotion.fast,
-            label = "toneBand$b",
-        )
-    }
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val perBand = 5
-        val total = perBand * 5
-        val gap = w / total
-        val barW = (gap * 0.46f).coerceIn(2.dp.toPx(), 5.dp.toPx())
-        val baseY = h - 1.dp.toPx()
-        val shape = floatArrayOf(0.70f, 0.90f, 1.00f, 0.90f, 0.70f)
-        // Base hairline (0 level).
-        drawLine(c.hairline, Offset(0f, baseY), Offset(w, baseY), strokeWidth = 1f)
-        for (i in 0 until total) {
-            val band = i / perBand
-            val within = i % perBand
-            // Normalise every band to the same peak so the silhouette reads as one smooth curve.
-            val level = bands[band].value / 1.00f
-            val v = (level * shape[within]).coerceIn(0f, 1f)
-            val bh = (v * (h - 4.dp.toPx())).coerceAtLeast(2.dp.toPx())
-            val x = i * gap + (gap - barW) / 2f
-            drawRoundRect(
-                color = c.fg.copy(alpha = 0.32f + 0.68f * v),
-                topLeft = Offset(x, baseY - bh),
-                size = Size(barW, bh),
-                cornerRadius = CornerRadius(barW / 2f, barW / 2f),
-            )
-        }
     }
 }
 
@@ -719,7 +701,6 @@ fun StudioResultDetailsSheet(
                 Text(result.text, style = MonoType.body, color = c.fg)
             }
             Spacer(Modifier.height(16.dp))
-            MonoHairline()
             val m = result.metrics
             val quant = result.quantization.ifBlank { result.model.quantization }
             MonoFactRow("模型与精度", "${result.model.shortName} · $quant")

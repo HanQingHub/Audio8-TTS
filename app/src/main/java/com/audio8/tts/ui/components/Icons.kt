@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
     moveTo(cx - r, cy)
     arcToRelative(r, r, 0f, false, true, r * 2, 0f)
-    arcToRelative(r, r, 0f, false, true, r * 2, 0f)
+    arcToRelative(r, r, 0f, false, true, -r * 2, 0f)
     close()
 }
 
@@ -45,17 +45,39 @@ private fun monoFillIcon(name: String, block: PathBuilder.() -> Unit): ImageVect
     pathBuilder = block,
 ).build()
 
-/** Custom 24x24 linear icon set, 1.5dp optical stroke at 20dp display size, round caps. */
+/** Filled glyph whose corners are rounded by a round-join outline of the same color. */
+private fun monoSoftShapeIcon(
+    name: String,
+    strokeWidth: Float = 2.8f,
+    block: PathBuilder.() -> Unit,
+): ImageVector = ImageVector.Builder(
+    name = name,
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).path(
+    fill = SolidColor(Color.Black),
+    stroke = SolidColor(Color.Black),
+    strokeLineWidth = strokeWidth,
+    strokeLineCap = StrokeCap.Round,
+    strokeLineJoin = StrokeJoin.Round,
+    pathBuilder = block,
+).build()
+
+/** Custom 24x24 linear icon set: 1.5dp optical stroke at 20dp display size, round caps and round joins. */
 object MonoIcons {
     val Settings: ImageVector by lazy {
         monoStrokeIcon("MonoSettings") {
-            // Three sliders: track lines at y = 7 / 12 / 17 with one knob each.
-            moveTo(4f, 7f); lineTo(20f, 7f)
-            moveTo(4f, 12f); lineTo(20f, 12f)
-            moveTo(4f, 17f); lineTo(20f, 17f)
-            circle(15f, 7f, 2.2f)
-            circle(8.5f, 12f, 2.2f)
-            circle(13f, 17f, 2.2f)
+            moveTo(3.8f, 7f); lineTo(12.2f, 7f)
+            moveTo(17.8f, 7f); lineTo(20.2f, 7f)
+            moveTo(3.8f, 12f); lineTo(5.7f, 12f)
+            moveTo(11.3f, 12f); lineTo(20.2f, 12f)
+            moveTo(3.8f, 17f); lineTo(10.2f, 17f)
+            moveTo(15.8f, 17f); lineTo(20.2f, 17f)
+            circle(15f, 7f, 2.4f)
+            circle(8.5f, 12f, 2.4f)
+            circle(13f, 17f, 2.4f)
         }
     }
 
@@ -99,28 +121,33 @@ object MonoIcons {
     }
 
     val Play: ImageVector by lazy {
-        monoFillIcon("MonoPlay") {
-            moveTo(8f, 5.4f)
-            lineTo(18.8f, 12f)
-            lineTo(8f, 18.6f)
+        monoSoftShapeIcon("MonoPlay", strokeWidth = 2.8f) {
+            moveTo(8.3f, 5.5f)
+            lineTo(18.4f, 12f)
+            lineTo(8.3f, 18.5f)
             close()
         }
     }
 
     val Stop: ImageVector by lazy {
         monoFillIcon("MonoStop") {
-            moveTo(7.2f, 7.2f)
-            lineTo(16.8f, 7.2f)
-            lineTo(16.8f, 16.8f)
-            lineTo(7.2f, 16.8f)
+            moveTo(9.8f, 7f)
+            lineTo(14.2f, 7f)
+            curveTo(15.75f, 7f, 17.2f, 8.25f, 17.2f, 9.8f)
+            lineTo(17.2f, 14.2f)
+            curveTo(17.2f, 15.75f, 15.75f, 17.2f, 14.2f, 17.2f)
+            lineTo(9.8f, 17.2f)
+            curveTo(8.25f, 17.2f, 6.8f, 15.75f, 6.8f, 14.2f)
+            lineTo(6.8f, 9.8f)
+            curveTo(6.8f, 8.25f, 8.25f, 7f, 9.8f, 7f)
             close()
         }
     }
 
     val Pause: ImageVector by lazy {
-        monoStrokeIcon("MonoPause", 2.6f) {
-            moveTo(9f, 6.5f); lineTo(9f, 17.5f)
-            moveTo(15f, 6.5f); lineTo(15f, 17.5f)
+        monoStrokeIcon("MonoPause", 2.8f) {
+            moveTo(8.8f, 6.8f); lineTo(8.8f, 17.2f)
+            moveTo(15.2f, 6.8f); lineTo(15.2f, 17.2f)
         }
     }
 
@@ -152,10 +179,10 @@ object MonoIcons {
     }
 
     val Info: ImageVector by lazy {
-        monoStrokeIcon("MonoInfo") {
-            circle(12f, 12f, 8.8f)
-            moveTo(12f, 11f); lineTo(12f, 16.5f)
-            moveTo(12f, 7.6f); lineTo(12.01f, 7.6f)
+        monoStrokeIcon("MonoInfo", 2.1f) {
+            circle(12f, 12f, 8.4f)
+            moveTo(12f, 10.8f); lineTo(12f, 16.6f)
+            moveTo(12f, 7.1f); lineTo(12.01f, 7.1f)
         }
     }
 
@@ -165,22 +192,48 @@ object MonoIcons {
             curveTo(8.3f, 5.2f, 12.3f, 4.1f, 15.5f, 5.6f)
             curveTo(18.3f, 6.9f, 19.8f, 10.0f, 19.2f, 13.0f)
             moveTo(15.9f, 12.5f)
-            lineTo(19.2f, 13.1f)
-            lineTo(20.3f, 9.9f)
+            curveTo(16.5f, 12.6f, 17.0f, 12.9f, 19.2f, 13.1f)
+            moveTo(19.2f, 13.1f)
+            lineTo(20.0f, 10.2f)
             moveTo(17.6f, 15.8f)
             curveTo(15.7f, 18.8f, 11.7f, 19.9f, 8.5f, 18.4f)
             curveTo(5.7f, 17.1f, 4.2f, 14.0f, 4.8f, 11.0f)
             moveTo(8.1f, 11.5f)
-            lineTo(4.8f, 10.9f)
-            lineTo(3.7f, 14.1f)
+            curveTo(7.5f, 11.4f, 7.0f, 11.1f, 4.8f, 10.9f)
+            moveTo(4.8f, 10.9f)
+            lineTo(4.0f, 13.8f)
         }
     }
 
     val Download: ImageVector by lazy {
         monoStrokeIcon("MonoDownload") {
-            moveTo(12f, 4f); lineTo(12f, 15f)
-            moveTo(7.5f, 10.5f); lineTo(12f, 15f); lineTo(16.5f, 10.5f)
-            moveTo(5f, 19.5f); lineTo(19f, 19.5f)
+            moveTo(12f, 3.8f); lineTo(12f, 14.6f)
+            moveTo(7.5f, 10.2f); lineTo(12f, 14.7f); lineTo(16.5f, 10.2f)
+            // Rounded U tray (curves instead of 90-degree corners).
+            moveTo(4.6f, 15.8f)
+            curveTo(4.6f, 19.2f, 6.2f, 20.3f, 9.2f, 20.3f)
+            lineTo(14.8f, 20.3f)
+            curveTo(17.8f, 20.3f, 19.4f, 19.2f, 19.4f, 15.8f)
+        }
+    }
+
+    val Share: ImageVector by lazy {
+        monoStrokeIcon("MonoShare", 1.7f) {
+            circle(6.2f, 12f, 2.3f)
+            circle(17.6f, 6f, 2.3f)
+            circle(17.6f, 18f, 2.3f)
+            moveTo(8.3f, 10.8f); lineTo(15.5f, 7.2f)
+            moveTo(8.3f, 13.2f); lineTo(15.5f, 16.8f)
+        }
+    }
+
+    val Wave: ImageVector by lazy {
+        monoStrokeIcon("MonoWave", 2f) {
+            moveTo(4.5f, 10f); lineTo(4.5f, 14f)
+            moveTo(8.2f, 7.2f); lineTo(8.2f, 16.8f)
+            moveTo(12f, 4.5f); lineTo(12f, 19.5f)
+            moveTo(15.8f, 7.8f); lineTo(15.8f, 16.2f)
+            moveTo(19.5f, 10.5f); lineTo(19.5f, 13.5f)
         }
     }
 
@@ -193,24 +246,33 @@ object MonoIcons {
             close()
             moveTo(5.5f, 10.5f)
             arcToRelative(6.5f, 6.5f, 0f, false, false, 13f, 0f)
-            moveTo(12f, 17f); lineTo(12f, 21f)
-            moveTo(8.5f, 21f); lineTo(15.5f, 21f)
+            moveTo(12f, 17f); lineTo(12f, 20.5f)
+            moveTo(8.8f, 20.5f); lineTo(15.2f, 20.5f)
         }
     }
 
     val Import: ImageVector by lazy {
         monoStrokeIcon("MonoImport") {
-            moveTo(12f, 3.5f); lineTo(12f, 14f)
-            moveTo(7.5f, 9.5f); lineTo(12f, 14f); lineTo(16.5f, 9.5f)
-            moveTo(4.5f, 15f); lineTo(4.5f, 19.5f); lineTo(19.5f, 19.5f); lineTo(19.5f, 15f)
+            moveTo(12f, 3.8f); lineTo(12f, 13.4f)
+            moveTo(7.5f, 9.4f); lineTo(12f, 13.9f); lineTo(16.5f, 9.4f)
+            moveTo(4.6f, 16f)
+            curveTo(4.6f, 19.4f, 6.2f, 20.5f, 9.2f, 20.5f)
+            lineTo(14.8f, 20.5f)
+            curveTo(17.8f, 20.5f, 19.4f, 19.4f, 19.4f, 16f)
         }
     }
 
     val Trash: ImageVector by lazy {
         monoStrokeIcon("MonoTrash") {
-            moveTo(4.5f, 7f); lineTo(19.5f, 7f)
-            moveTo(9f, 7f); lineTo(9f, 4.5f); lineTo(15f, 4.5f); lineTo(15f, 7f)
-            moveTo(6.5f, 7f); lineTo(7.4f, 19.5f); lineTo(16.6f, 19.5f); lineTo(17.5f, 7f)
+            moveTo(4.8f, 7.2f)
+            curveTo(8.5f, 6.7f, 15.5f, 6.7f, 19.2f, 7.2f)
+            moveTo(9.2f, 6.8f)
+            curveTo(9.2f, 4.6f, 14.8f, 4.6f, 14.8f, 6.8f)
+            moveTo(6.6f, 7.2f)
+            lineTo(7.5f, 17.6f)
+            curveTo(7.7f, 20.2f, 9f, 20.5f, 12f, 20.5f)
+            curveTo(15f, 20.5f, 16.3f, 20.2f, 16.5f, 17.6f)
+            lineTo(17.4f, 7.2f)
         }
     }
 }

@@ -1,6 +1,16 @@
 package com.audio8.tts.ui.models
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
+import com.audio8.tts.ui.theme.MonoMotion
+import com.audio8.tts.ui.components.monoClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -174,9 +184,9 @@ fun ModelManagerScreen(
                         MonoLinearProgress(progress = null, modifier = Modifier.fillMaxWidth())
                     }
 
-                    if (!light.sha256Note.isNullOrBlank()) {
+                    if (!light.sha256Note.isNullOrBlank() && !light.sha256Verified) {
                         Spacer(Modifier.height(6.dp))
-                        Text(light.sha256Note!!, style = MonoType.meta, color = c.fgSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(light.sha256Note!!, style = MonoType.meta, color = c.fgSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
 
                     if (!light.error.isNullOrBlank() &&
@@ -217,12 +227,12 @@ fun ModelManagerScreen(
                             LightModelStatus.READY -> Row(
                                 Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                             ) {
                                 if (light.sha256Verified) {
-                                    Text("SHA-256 已验证", style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1)
+                                    Icon(MonoIcons.Check, contentDescription = "SHA-256 已验证", tint = c.fgSecondary, modifier = Modifier.size(16.dp))
                                 }
-                                MonoTextButton("校验", onClick = actions.onVerifyLight)
+                                MonoSecondaryButton("校验", onClick = actions.onVerifyLight, minHeight = 44.dp)
                                 if (state.currentModel != Audio8ModelId.PREVIEW_0_1B) {
                                     MonoPrimaryButton(
                                         "使用",
@@ -237,7 +247,7 @@ fun ModelManagerScreen(
                     }
                 }
 
-                MonoHairline()
+                Spacer(Modifier.height(14.dp))
 
                 // 0.6B block
                 val qProgress = if (quality.totalBytes > 0) {
@@ -357,9 +367,9 @@ fun ModelManagerScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                             ) {
                                 if (quality.sha256Verified) {
-                                    Text("SHA-256 已验证", style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1)
+                                    Icon(MonoIcons.Check, contentDescription = "SHA-256 已验证", tint = c.fgSecondary, modifier = Modifier.size(16.dp))
                                 }
-                                MonoTextButton("校验", onClick = actions.onVerifyQuality)
+                                MonoSecondaryButton("校验", onClick = actions.onVerifyQuality, minHeight = 44.dp)
                                 if (state.currentModel != Audio8ModelId.PREVIEW_0_6B) {
                                     MonoPrimaryButton(
                                         "使用",
@@ -374,12 +384,12 @@ fun ModelManagerScreen(
                     }
                 }
 
-                MonoHairline()
+                Spacer(Modifier.height(8.dp))
                 MonoSettingRow(
                     label = "下载源顺序",
                     onClick = onOpenSources,
                     showChevron = true,
-                    hairline = true,
+                    hairline = false,
                 )
                 MonoSettingRow(
                     label = "仅 Wi-Fi 下载",
@@ -390,26 +400,35 @@ fun ModelManagerScreen(
                 )
 
                 // Hardware, recommendation and benchmark section
+                val hwAngle by animateFloatAsState(
+                    targetValue = if (hardwareOpen) 0f else -90f,
+                    animationSpec = MonoMotion.liquid,
+                    label = "hwChevronAngle",
+                )
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
-                        .monoPlainClickable(onClick = { hardwareOpen = !hardwareOpen })
-                        .padding(vertical = 8.dp),
+                        .monoClickable(shape = RoundedCornerShape(22.dp), pressOverlay = false, scaleOnPress = 0.99f, onClick = { hardwareOpen = !hardwareOpen })
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("设备与基准", style = MonoType.bodyMedium, color = c.fg, modifier = Modifier.weight(1f))
                     Icon(
-                        imageVector = if (hardwareOpen) MonoIcons.ChevronDown else MonoIcons.ChevronRight,
+                        imageVector = MonoIcons.ChevronDown,
                         contentDescription = null,
                         tint = c.fgSecondary,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = hwAngle },
                     )
                 }
 
-                if (hardwareOpen) {
+                AnimatedVisibility(
+                    visible = hardwareOpen,
+                    enter = expandVertically(MonoMotion.expandSize) + fadeIn(MonoMotion.fast),
+                    exit = shrinkVertically(MonoMotion.expandSize) + fadeOut(MonoMotion.fast),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
                     val hw = state.hardware
-                    MonoHairline()
                     MonoFactRow("ABI", hw.abi ?: "—")
                     MonoFactRow(
                         "系统",
@@ -456,7 +475,7 @@ fun ModelManagerScreen(
                     // Recommendation
                     val rec = state.recommendation
                     if (rec != null) {
-                        MonoHairline()
+                        Spacer(Modifier.height(8.dp))
                         MonoFactRow("推荐模型", "${rec.model.shortName} · ${rec.quantization}", monoValue = false)
                         rec.estimatedMemoryBytes?.let { MonoFactRow("预估内存", fmtBytes(it)) }
                         rec.estimatedSpeed?.let { MonoFactRow("预估速度", it, monoValue = false) }
@@ -477,21 +496,27 @@ fun ModelManagerScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
-                            if (reasonsOpen) {
-                                (rec.reasons + rec.fallbackReasons).forEach { reason ->
-                                    Text(
-                                        "·  $reason",
-                                        style = MonoType.label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal),
-                                        color = c.fgSecondary,
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                    )
+                            AnimatedVisibility(
+                                visible = reasonsOpen,
+                                enter = expandVertically(MonoMotion.expandSize) + fadeIn(MonoMotion.fast),
+                                exit = shrinkVertically(MonoMotion.expandSize) + fadeOut(MonoMotion.fast),
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    (rec.reasons + rec.fallbackReasons).forEach { reason ->
+                                        Text(
+                                            "·  $reason",
+                                            style = MonoType.label,
+                                            color = c.fgSecondary,
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
                     // Benchmark
-                    MonoHairline()
+                    Spacer(Modifier.height(8.dp))
                     val bm = state.benchmark
                     Row(
                         Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -526,6 +551,7 @@ fun ModelManagerScreen(
                             Spacer(Modifier.height(6.dp))
                             Text(it, style = MonoType.meta, color = c.fgSecondary)
                         }
+                    }
                     }
                 }
             }

@@ -3,6 +3,18 @@
 package com.audio8.tts.ui.voices
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import com.audio8.tts.ui.components.monoClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -104,7 +116,13 @@ fun VoicesScreen(
                     title = "音色",
                     large = true,
                     actions = {
-                        MonoTextButton("新建音色", onClick = onOpenClonePage)
+                        MonoIconButton(
+                            icon = MonoIcons.Plus,
+                            contentDescription = "新建音色",
+                            onClick = onOpenClonePage,
+                            tint = c.fg,
+                            iconSize = 20.dp,
+                        )
                         MonoIconButton(
                             icon = MonoIcons.Settings,
                             contentDescription = "设置",
@@ -139,7 +157,13 @@ fun VoicesScreen(
                                     Text("${list.size}", style = MonoType.monoSmall, color = c.fgTertiary)
                                     Spacer(Modifier.weight(1f))
                                     if (model == state.currentModel) {
-                                        Text("当前模型", style = MonoType.meta, color = c.fgTertiary)
+                                        Box(
+                                            Modifier
+                                                .size(5.dp)
+                                                .clip(CircleShape)
+                                                .background(c.fg)
+                                                .semantics { contentDescription = "当前模型" },
+                                        )
                                     }
                                 }
                             }
@@ -150,16 +174,20 @@ fun VoicesScreen(
                                     state.playback.itemId == voice.id
 
                                 val canPreview = !voice.audioPath.isNullOrBlank()
+                                val rowBg by animateColorAsState(if (selected) c.tonal else Color.Transparent, MonoMotion.fastColor, label = "voiceItemBg")
+                                val rowShape = RoundedCornerShape(26.dp)
                                 Column(Modifier.animateItem()) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(if (selected) c.surface else androidx.compose.ui.graphics.Color.Transparent)
-                                            .then(
-                                                if (selected) Modifier.drawLeftSelectionBar(c.fg) else Modifier,
-                                            )
-                                            .heightIn(min = 70.dp)
-                                            .monoPlainClickable(
+                                            .padding(horizontal = 14.dp, vertical = 2.dp)
+                                            .clip(rowShape)
+                                            .background(rowBg)
+                                            .heightIn(min = 68.dp)
+                                            .monoClickable(
+                                                shape = rowShape,
+                                                pressOverlay = false,
+                                                scaleOnPress = 0.985f,
                                                 onClickLabel = "选用 ${voice.displayName}",
                                                 onClick = {
                                                     if (voice.compatibleModel == state.currentModel) {
@@ -174,15 +202,16 @@ fun VoicesScreen(
                                                     }
                                                 },
                                             )
-                                            .padding(start = 20.dp, end = 8.dp),
+                                            .padding(start = 12.dp, end = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                                            val playBg by animateColorAsState(if (playing) c.fg else c.tonal, MonoMotion.fastColor, label = "voicePlayBg")
                                             Box(
                                                 Modifier
                                                     .size(40.dp)
-                                                    .borderCircle((if (playing || selected) c.fg else c.hairlineStrong).copy(alpha = if (canPreview) 1f else 0.3f))
                                                     .clip(CircleShape)
+                                                    .background(if (canPreview) playBg else c.tonal)
                                                     .semantics {
                                                         contentDescription = when {
                                                             !canPreview -> "无参考音频，不可试听 ${voice.displayName}"
@@ -194,26 +223,50 @@ fun VoicesScreen(
                                                         enabled = canPreview,
                                                         onClickLabel = when {
                                                             !canPreview -> "无参考音频，不可试听"
-                                                            playing -> "停止试听 ${voice.displayName}"
-                                                            else -> "试听 ${voice.displayName}"
+                                                            playing -> "停止试听"
+                                                            else -> "试听参考音频"
                                                         },
                                                         onClick = { if (canPreview) actions.onToggleVoicePreview(voice.id) },
                                                     ),
                                                 contentAlignment = Alignment.Center,
                                             ) {
-                                                Icon(
-                                                    imageVector = if (playing) MonoIcons.Stop else MonoIcons.Play,
-                                                    contentDescription = null,
-                                                    tint = c.fg.copy(alpha = if (canPreview) 1f else 0.3f),
-                                                    modifier = Modifier.size(if (playing) 12.dp else 16.dp),
-                                                )
+                                                AnimatedContent(
+                                                    targetState = playing,
+                                                    transitionSpec = {
+                                                        (fadeIn(MonoMotion.fast) + scaleIn(initialScale = 0.7f, animationSpec = MonoMotion.chipPop)) togetherWith
+                                                            (fadeOut(MonoMotion.fast) + scaleOut(targetScale = 0.7f, animationSpec = MonoMotion.fast))
+                                                    },
+                                                    label = "voicePlayIcon",
+                                                ) { isPlaying ->
+                                                    Icon(
+                                                        imageVector = if (isPlaying) MonoIcons.Stop else MonoIcons.Play,
+                                                        contentDescription = null,
+                                                        tint = if (isPlaying) c.bg else c.fg.copy(alpha = if (canPreview) 1f else 0.3f),
+                                                        modifier = Modifier.size(if (isPlaying) 14.dp else 16.dp),
+                                                    )
+                                                }
+                                            }
+                                            if (playing && state.playback.durationMs > 0L) {
+                                                val ringP = (state.playback.positionMs.toFloat() / state.playback.durationMs).coerceIn(0f, 1f)
+                                                Canvas(Modifier.size(46.dp)) {
+                                                    val r = size.minDimension / 2f - 1.dp.toPx()
+                                                    drawArc(
+                                                        color = c.fg.copy(alpha = 0.55f),
+                                                        startAngle = -90f,
+                                                        sweepAngle = 360f * ringP,
+                                                        useCenter = false,
+                                                        topLeft = Offset(center.x - r, center.y - r),
+                                                        size = Size(r * 2f, r * 2f),
+                                                        style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
+                                                    )
+                                                }
                                             }
                                         }
 
-                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                             Text(
                                                 voice.displayName,
-                                                style = MonoType.body,
+                                                style = MonoType.bodyMedium,
                                                 color = c.fg,
                                                 maxLines = 1,
                                                 softWrap = false,
@@ -223,7 +276,6 @@ fun VoicesScreen(
                                             val meta = buildList {
                                                 add(if (voice.origin == VoiceOrigin.DEFAULT) "默认" else "克隆")
                                                 if (voice.durationMs > 0 && canPreview) add(UiFormat.durationSec(voice.durationMs))
-                                                if (voice.compatibleModel != state.currentModel) add("需 ${voice.compatibleModel.shortName}")
                                             }.joinToString(" · ")
                                             Text(meta, style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1)
                                         }
@@ -233,7 +285,7 @@ fun VoicesScreen(
                                                 MonoIcons.Check,
                                                 contentDescription = "当前音色",
                                                 tint = c.fg,
-                                                modifier = Modifier.size(20.dp),
+                                                modifier = Modifier.size(19.dp),
                                             )
                                         }
 
@@ -243,7 +295,7 @@ fun VoicesScreen(
                                                 contentDescription = "音色菜单 ${voice.displayName}",
                                                 onClick = { menuVoiceId = voice.id },
                                                 tint = c.fgSecondary,
-                                                iconSize = 20.dp,
+                                                iconSize = 19.dp,
                                             )
                                             MonoDropdownMenu(
                                                 expanded = menuVoiceId == voice.id,
@@ -263,7 +315,6 @@ fun VoicesScreen(
                                             )
                                         }
                                     }
-                                    MonoHairline(insetStart = 78.dp)
                                 }
                             }
                         }
@@ -315,26 +366,6 @@ fun VoicesScreen(
     }
 }
 
-private fun Modifier.drawLeftSelectionBar(color: androidx.compose.ui.graphics.Color): Modifier =
-    drawBehind {
-        drawRect(color, topLeft = androidx.compose.ui.geometry.Offset.Zero, size = androidx.compose.ui.geometry.Size(2.dp.toPx(), size.height))
-    }
-
-private fun Modifier.borderCircle(color: androidx.compose.ui.graphics.Color): Modifier =
-    drawBehind {
-        val r = size.minDimension / 2f
-        drawCircle(
-            color = color,
-            radius = r - 0.5.dp.toPx(),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
-        )
-    }
-
-/**
- * Horizontal tone (音色风格) quick-pick strip. Lives on the voice library page so the library is
- * where you both choose a voice and shape its listening character; the selection is the same
- * `settings.tone` used by the Studio, so the two always agree.
- */
 @Composable
 private fun ToneStrip(
     selected: TonePreset,
@@ -343,44 +374,43 @@ private fun ToneStrip(
     val c = LocalMonoColors.current
     val haptics = LocalHapticFeedback.current
     Row(
-        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            "音色风格",
-            style = MonoType.label,
-            color = c.fgSecondary,
-            maxLines = 1,
-            modifier = Modifier.padding(start = 20.dp, end = 12.dp),
-        )
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TonePreset.entries.forEach { tone ->
-                val sel = tone == selected
-                val shape = RoundedCornerShape(8.dp)
-                val bg by animateColorAsState(if (sel) c.fg else Color.Transparent, MonoMotion.fastColor, label = "stripToneBg")
-                val fg by animateColorAsState(if (sel) c.bg else c.fgSecondary, MonoMotion.fastColor, label = "stripToneFg")
-                val borderColor by animateColorAsState(if (sel) c.fg else c.hairline, MonoMotion.fastColor, label = "stripToneBorder")
-                Box(
-                    Modifier
-                        .heightIn(min = 40.dp)
-                        .clip(shape)
-                        .background(bg)
-                        .border(1.dp, borderColor, shape)
-                        .monoPlainClickable(onClickLabel = "音色风格 ${tone.label}") {
+        TonePreset.entries.forEach { tone ->
+            val sel = tone == selected
+            val shape = CircleShape
+            val bg by animateColorAsState(if (sel) c.fg else c.tonal, MonoMotion.fastColor, label = "stripToneBg")
+            val fg by animateColorAsState(if (sel) c.bg else c.fg, MonoMotion.fastColor, label = "stripToneFg")
+            val sc by animateFloatAsState(
+                targetValue = if (sel) 1f else 0.95f,
+                animationSpec = MonoMotion.chipPop,
+                label = "stripToneScale",
+            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 38.dp)
+                    .graphicsLayer { scaleX = sc; scaleY = sc }
+                    .clip(shape)
+                    .background(bg)
+                    .monoClickable(
+                        shape = shape,
+                        pressOverlay = false,
+                        scaleOnPress = 0.93f,
+                        onClickLabel = "音色风格 ${tone.label}",
+                        onClick = {
                             if (!sel) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelect(tone)
                             }
-                        }
-                        .padding(horizontal = 13.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(tone.label, style = MonoType.label, color = fg, maxLines = 1, softWrap = false)
-                }
+                        },
+                    )
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(tone.label, style = MonoType.label, color = fg, maxLines = 1, softWrap = false)
             }
         }
     }

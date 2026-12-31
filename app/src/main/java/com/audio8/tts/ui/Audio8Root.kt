@@ -20,6 +20,15 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.audio8.tts.ui.components.monoClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -27,7 +36,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
@@ -85,6 +93,7 @@ import com.audio8.tts.ui.theme.LocalMonoColors
 import com.audio8.tts.ui.theme.MonoMotion
 import com.audio8.tts.ui.theme.MonoTheme
 import com.audio8.tts.ui.theme.MonoType
+import com.audio8.tts.ui.update.UpdateSheet
 import com.audio8.tts.ui.voices.CloneScreen
 import com.audio8.tts.ui.voices.VoicesScreen
 import com.audio8.tts.ui.voices.cloneAudioStamp
@@ -134,6 +143,12 @@ fun Audio8Root(
                     Box(Modifier.fillMaxSize().background(c.bg)) {
                         AdvancedScreen(state = state, actions = actions)
                     }
+                }
+
+                // Update panel (bottom sheet) lives above every route so a release offer can be
+                // surfaced from the launch check no matter which page is open.
+                if (state.update.sheetOpen && state.update.update != null) {
+                    UpdateSheet(state = state.update, actions = actions)
                 }
             }
         }
@@ -382,7 +397,7 @@ private fun MainAppShell(
 
         // Secondary route stack rendered above primary shell.
         val density = LocalDensity.current
-        val pushSlidePx = with(density) { 24.dp.roundToPx() }
+        val pushSlidePx = with(density) { 24.dp.roundToPx() } // retained for layout stability
         AnimatedContent(
             targetState = secondaryStack.lastOrNull(),
             modifier = Modifier
@@ -394,10 +409,14 @@ private fun MainAppShell(
                 when {
                     !animationsEnabled -> fadeIn(MonoMotion.crossfade) togetherWith fadeOut(MonoMotion.crossfade)
                     navForward -> (
-                        fadeIn(MonoMotion.crossfade) + slideInHorizontally(pushVerticalSpec) { pushSlidePx }
-                        ) togetherWith fadeOut(MonoMotion.crossfade)
-                    else -> fadeIn(MonoMotion.crossfade) togetherWith (
-                        fadeOut(MonoMotion.crossfade) + slideOutHorizontally(pushVerticalSpec) { -pushSlidePx }
+                        fadeIn(MonoMotion.enter) + slideInHorizontally(MonoMotion.enterOffset) { (it * 0.24f).toInt() }
+                        ) togetherWith (
+                        fadeOut(MonoMotion.exit) + slideOutHorizontally(MonoMotion.exitOffset) { (-it * 0.12f).toInt() }
+                        )
+                    else -> (
+                        fadeIn(MonoMotion.enter) + slideInHorizontally(MonoMotion.enterOffset) { (-it * 0.14f).toInt() }
+                        ) togetherWith (
+                        fadeOut(MonoMotion.exit) + slideOutHorizontally(MonoMotion.exitOffset) { (it * 0.24f).toInt() }
                         )
                 }
             },
@@ -476,77 +495,80 @@ private fun MonoBottomBar(
 ) {
     val c = LocalMonoColors.current
     val animationsEnabled = LocalAnimationsEnabled.current
-    val density = LocalDensity.current
 
     Column(Modifier.fillMaxWidth().background(c.bg)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(2.dp)) {
-            val tabWidthPx = constraints.maxWidth.toFloat() / PRIMARY_TABS.size
-            val indicatorWidthPx = with(density) { 24.dp.toPx() }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 44.dp)
+                .padding(top = 2.dp, bottom = 12.dp)
+                .height(52.dp)
+                .clip(CircleShape)
+                .background(c.tonal),
+        ) {
             val selectedIndex = PRIMARY_TABS.indexOf(selected).coerceAtLeast(0)
-            val targetX = tabWidthPx * selectedIndex + (tabWidthPx - indicatorWidthPx) / 2f
-            val indicatorX = remember { Animatable(targetX, Float.VectorConverter) }
-
-            LaunchedEffect(targetX, animationsEnabled) {
+            val indicatorPos = remember { Animatable(selectedIndex.toFloat()) }
+            LaunchedEffect(selectedIndex, animationsEnabled) {
                 if (animationsEnabled) {
-                    indicatorX.animateTo(targetX, MonoMotion.move)
+                    indicatorPos.animateTo(
+                        selectedIndex.toFloat(),
+                        spring(dampingRatio = 0.82f, stiffness = 430f, visibilityThreshold = 0.001f),
+                    )
                 } else {
-                    indicatorX.snapTo(targetX)
+                    indicatorPos.snapTo(selectedIndex.toFloat())
                 }
             }
 
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .align(Alignment.CenterStart)
-                    .background(c.hairline),
-            )
-            Box(
-                Modifier
-                    .width(24.dp)
-                    .height(2.dp)
-                    .align(Alignment.CenterStart)
-                    .graphicsLayer { translationX = indicatorX.value }
-                    .background(c.fg),
-            )
-        }
+            Canvas(Modifier.fillMaxSize()) {
+                val pad = 4.dp.toPx()
+                val innerH = size.height - pad * 2f
+                val slotW = (size.width - pad * 2f) / PRIMARY_TABS.size
+                val left = pad + slotW * indicatorPos.value
+                drawRoundRect(
+                    color = c.fg,
+                    topLeft = Offset(left, pad),
+                    size = Size(slotW, innerH),
+                    cornerRadius = CornerRadius(innerH / 2f, innerH / 2f),
+                )
+            }
 
-        Row(Modifier.fillMaxWidth().height(52.dp)) {
-            PRIMARY_TABS.forEach { tab ->
-                val isSelected = selected == tab
-                val labelColor by animateColorAsState(
-                    targetValue = if (isSelected) c.fg else c.fgSecondary,
-                    animationSpec = MonoMotion.fastColor,
-                    label = "tabLabelColor",
-                )
-                val labelScale by animateFloatAsState(
-                    targetValue = if (isSelected) 1f else 0.94f,
-                    animationSpec = if (animationsEnabled) MonoMotion.chipPop else MonoMotion.fast,
-                    label = "tabLabelScale",
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .semantics { this.selected = isSelected }
-                        .monoPlainClickable(
-                            role = Role.Tab,
-                            onClickLabel = tab.label,
-                            onClick = { onSelect(tab) },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    androidx.compose.material3.Text(
-                        text = tab.label,
-                        style = MonoType.bodyMedium.copy(
-                            fontSize = 15.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
-                        color = labelColor,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.graphicsLayer { scaleX = labelScale; scaleY = labelScale },
+            Row(Modifier.fillMaxSize()) {
+                PRIMARY_TABS.forEach { tab ->
+                    val isSelected = selected == tab
+                    val labelColor by animateColorAsState(
+                        targetValue = if (isSelected) c.bg else c.fgSecondary,
+                        animationSpec = MonoMotion.fastColor,
+                        label = "tabLabelColor",
                     )
+                    val labelScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1f else 0.95f,
+                        animationSpec = if (animationsEnabled) MonoMotion.chipPop else MonoMotion.fast,
+                        label = "tabLabelScale",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .semantics { this.selected = isSelected }
+                            .monoClickable(
+                                shape = CircleShape,
+                                pressOverlay = false,
+                                scaleOnPress = 0.94f,
+                                role = Role.Tab,
+                                onClickLabel = tab.label,
+                                onClick = { onSelect(tab) },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Text(
+                            text = tab.label,
+                            style = MonoType.button,
+                            color = labelColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.graphicsLayer { scaleX = labelScale; scaleY = labelScale },
+                        )
+                    }
                 }
             }
         }
