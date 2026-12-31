@@ -1,0 +1,41 @@
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# --- Gradle / Kotlin / Android build outputs ---
+.gradle/
+.kotlin/
+build/
+**/build/
+local.properties
+captures/
+.cxx/
+*.hprof
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# --- Agent / personal tooling workspaces (not project source) ---
+.workbuddy/
+.research/
+.freebuff/
+.claude/
+.cursor/
+.codebuddy/
+
+# --- Release artifacts, archives, signing material ---
+dist/
+*.zip
+*.tar.gz
+*.7z
+*.keystore
+*.jks
+
+# --- Logs ---
+*.log

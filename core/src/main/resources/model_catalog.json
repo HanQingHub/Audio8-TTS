@@ -1,0 +1,308 @@
+{
+  "schemaVersion": 1,
+  "defaultSourceOrder": [
+    "modelscope",
+    "hf-mirror",
+    "huggingface"
+  ],
+  "packages": [
+    {
+      "id": "0.1B",
+      "displayName": "Audio8 TTS 0.1B · INT8（在线下载）",
+      "bundled": false,
+      "totalBytes": 858086392,
+      "files": [
+        {
+          "path": "slow_ar_int8.onnx",
+          "size": 4820700,
+          "sha256": "5aa5263d5c7e94cc58c81c969710045d313b4de87deae847f5388c126722bd3a",
+          "sourceRevisions": {
+            "modelscope": "f4c952f977fa4a69a839c193aad42a9cf7b5f1cc",
+            "hf-mirror": "d38c63ae86141900b7dd1b8ca2f4a77efb547025",
+            "huggingface": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+          }
+        },
+        {
+          "path": "slow_ar_int8.onnx.data",
+          "size": 133471232,
+          "sha256": "4cf0f7ee7d5a9e817caaed310cc2f62dc08ebd37a1b87300dd4255ff0c45dace",
+          "sourceRevisions": {
+            "modelscope": "90e8e6fc403f0806e7aa465eed8bd3d305c93695",
+            "hf-mirror": "d38c63ae86141900b7dd1b8ca2f4a77efb547025",
+            "huggingface": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+          }
+        },
+        {
+          "path": "fast_ar_int8.onnx",
+          "size": 511306,
+          "sha256": "6cfc5c8e85d83d27d508d11351d8ca7d2749d6ff2990dc9efd048f86c27ff371",
+          "sourceRevisions": {
+            "modelscope": "17518b390e1e9bacbe96738a7c53e8fae1d42461",
+            "hf-mirror": "d38c63ae86141900b7dd1b8ca2f4a77efb547025",
+            "huggingface": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+          }
+        },
+        {
+          "path": "fast_ar_int8.onnx.data",
+          "size": 36718592,
+          "sha256": "cef092e658d8daad329117f9e9c3b09730deb3e39ea6f6634cd4d1ec8426eb9d",
+          "sourceRevisions": {
+            "modelscope": "ba43ae5d6c4af677ecd477bc0d4d78a3535366fd",
+            "hf-mirror": "d38c63ae86141900b7dd1b8ca2f4a77efb547025",
+            "huggingface": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+          }
+        },
+        {
+          "path": "codec_decoder_fp16.onnx",
+          "size": 594319,
+          "sha256": "25379b866ad555b9a55226c46325344d2ebfafea1b474c29de5223a9d01ea533",
+          "sourceRevisions": {
+            "modelscope": "aed5a98ea32ea1df77b8cb6289d7e3c89a7b4ac1",
+            "hf-mirror": "d38c63ae86141900b7dd1b8ca2f4a77efb547025",
+            "huggingface": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+          }
+        },
+        {
+          "path": "codec_decoder_fp16.onnx.data",
+          "size": 260741440,
+          "sha256": "b9bc968a84f41b86a9a3d19bc6c42b00b5de576512a87501d0c66ff7f896c954",
+          "sourceRevisions": {
+            "modelscope": "feda813141d4cd67afde76d7a065c85fc592ba70",
+            "hf-mirror": "d38c63ae86141900b7dd1b8ca2f4a77efb547025",
+            "huggingface": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+          }
+        },
+        {
+          "path": "tokenizer/tokenizer.json",
+          "size": 5852397,
+          "sha256": "f1c5ac4973f74a007635d81dafcb2cf0e5c4578c7426f48f53ab0ebf5b978bef",
+          "sourceRevisions": {
+            "modelscope": "b07d34190550c8d6fb9a116385f97862bf887947",
+            "hf-mirror": "d38c63ae86141900b7dd1b8ca2f4a77efb547025",
+            "huggingface": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+          }
+        },
+        {
+          "path": "runtime_manifest.json",
+          "size": 1424,
+          "sha256": "c7dc8c2490bcad21739ac01994f0ed2dfc71f76e8e9695239c9606eac03e6b62",
+          "sourceRevisions": {
+            "modelscope": "c050e4dcea49645f1cb57f5d8bd041e9efdacef0",
+            "hf-mirror": "d38c63ae86141900b7dd1b8ca2f4a77efb547025",
+            "huggingface": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+          }
+        },
+        {
+          "path": "reference_codes.npy",
+          "size": 8928,
+          "sha256": "7a4fbf777804d88df906982b2b055f579229b0a2044208a4c9bc7680948c4471",
+          "sourceRevisions": {
+            "modelscope": "cd3b4b73debeee312b5714d7e7bfac6e275f60bc",
+            "hf-mirror": "d38c63ae86141900b7dd1b8ca2f4a77efb547025",
+            "huggingface": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+          }
+        },
+        {
+          "path": "registration/registration_manifest.json",
+          "size": 179,
+          "sha256": "df743225ea9697f9b96c2505b1ed2345eae371c87591e6dd4b2fad998845fe64",
+          "sourceRevisions": {
+            "modelscope": "354b112e2a13b4c19c16aeea552fc5cb806562d5",
+            "hf-mirror": "d38c63ae86141900b7dd1b8ca2f4a77efb547025",
+            "huggingface": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+          }
+        },
+        {
+          "path": "registration/codec_encoder_fp16.onnx",
+          "size": 940787,
+          "sha256": "f9c08ca7a3a428e2caf089a17e2179934e20ba5c7c8e5d5f9dbc8c89ebc0306b",
+          "sourceRevisions": {
+            "modelscope": "8fafa04adde074c7bb1579c3605ad7a671ebdf6d",
+            "hf-mirror": "d38c63ae86141900b7dd1b8ca2f4a77efb547025",
+            "huggingface": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+          }
+        },
+        {
+          "path": "registration/codec_encoder_fp16.onnx.data",
+          "size": 414425088,
+          "sha256": "ca4af8d00784b557fc06c90e462de0ee36586f6ffca63f3ca24f3af121fbb300",
+          "sourceRevisions": {
+            "modelscope": "6777a9de3241bf4c98960d6f6f79dbdc4735ad25",
+            "hf-mirror": "d38c63ae86141900b7dd1b8ca2f4a77efb547025",
+            "huggingface": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+          }
+        }
+      ],
+      "sources": [
+        {
+          "id": "modelscope",
+          "label": "ModelScope（国内主源）",
+          "urlTemplate": "https://www.modelscope.cn/models/{repo}/resolve/{revision}/{path}",
+          "domestic": true,
+          "repo": "Edge0/audio8-TTS-0.1B-ONNX-INT8",
+          "revision": ""
+        },
+        {
+          "id": "hf-mirror",
+          "label": "hf-mirror（国内备用）",
+          "urlTemplate": "https://hf-mirror.com/{repo}/resolve/{revision}/{path}",
+          "domestic": true,
+          "repo": "Edge0/audio8-TTS-0.1B-ONNX-INT8",
+          "revision": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+        },
+        {
+          "id": "huggingface",
+          "label": "Hugging Face（官方直连）",
+          "urlTemplate": "https://huggingface.co/{repo}/resolve/{revision}/{path}",
+          "domestic": false,
+          "repo": "Edge0/audio8-TTS-0.1B-ONNX-INT8",
+          "revision": "d38c63ae86141900b7dd1b8ca2f4a77efb547025"
+        }
+      ]
+    },
+    {
+      "id": "0.6B",
+      "displayName": "Audio8 TTS Preview 0.6B · INT4（在线下载）",
+      "bundled": false,
+      "totalBytes": 1015299481,
+      "files": [
+        {
+          "path": "slow_ar_int4.onnx",
+          "size": 900218,
+          "sha256": "0cf7701d6da81f888b49ba6e752445d9786a9915ba30dcf084f7743bdda96834",
+          "sourceRevisions": {
+            "modelscope": "e6e6f18691b3b7b16b3e9cbaa7767fac350e6d07",
+            "hf-mirror": "05a9558bb557e8a0fcf54422070d3daab4b379da",
+            "huggingface": "05a9558bb557e8a0fcf54422070d3daab4b379da"
+          }
+        },
+        {
+          "path": "slow_ar_int4.onnx.data",
+          "size": 290267090,
+          "sha256": "bb217f654039692204386b7e5b74d98e9268863bb664a849aa123a9053d6c824",
+          "sourceRevisions": {
+            "modelscope": "a4ab3ce4bfae85220de6ee81746da140f91fc625",
+            "hf-mirror": "05a9558bb557e8a0fcf54422070d3daab4b379da",
+            "huggingface": "05a9558bb557e8a0fcf54422070d3daab4b379da"
+          }
+        },
+        {
+          "path": "fast_ar_int4.onnx",
+          "size": 156318,
+          "sha256": "808c5a0c95c28d90337d925a9a8f6075f7ff8eb7b3080d2b34c4133479a6dc94",
+          "sourceRevisions": {
+            "modelscope": "3819dc6529baff203733cfc147faf24f1df5b7e9",
+            "hf-mirror": "05a9558bb557e8a0fcf54422070d3daab4b379da",
+            "huggingface": "05a9558bb557e8a0fcf54422070d3daab4b379da"
+          }
+        },
+        {
+          "path": "fast_ar_int4.onnx.data",
+          "size": 35055104,
+          "sha256": "183be0c9f26b27c605b92a0875beb93f8f98b771f27f65cab133c73610868325",
+          "sourceRevisions": {
+            "modelscope": "9d2bb08af79d3ede628f072b7595f3f39598b047",
+            "hf-mirror": "05a9558bb557e8a0fcf54422070d3daab4b379da",
+            "huggingface": "05a9558bb557e8a0fcf54422070d3daab4b379da"
+          }
+        },
+        {
+          "path": "codec_decoder_fp16.onnx",
+          "size": 594319,
+          "sha256": "6e379be31db6c1b0c111e0e3d2aeb10717ee96b197462b926de411e75a1fd019",
+          "sourceRevisions": {
+            "modelscope": "aeba1175c3d9ef046d3c1a9152a356bbef033dfa",
+            "hf-mirror": "05a9558bb557e8a0fcf54422070d3daab4b379da",
+            "huggingface": "05a9558bb557e8a0fcf54422070d3daab4b379da"
+          }
+        },
+        {
+          "path": "codec_decoder_fp16.onnx.data",
+          "size": 260741440,
+          "sha256": "18838f686aa7c1528fb69ec11e1ab404fdc4dc823d13219abfd4b327988527c0",
+          "sourceRevisions": {
+            "modelscope": "1c7500dfdbdc0118d0af7ca0fbed7444397e0c8c",
+            "hf-mirror": "05a9558bb557e8a0fcf54422070d3daab4b379da",
+            "huggingface": "05a9558bb557e8a0fcf54422070d3daab4b379da"
+          }
+        },
+        {
+          "path": "tokenizer/tokenizer.json",
+          "size": 12217872,
+          "sha256": "f24e08099d45a8adf3f52f5f0b03276e433bb9d689bb15fcbcc48ce58744588b",
+          "sourceRevisions": {
+            "modelscope": "e875ad155933e0f23d58b4d9bb861e9c6c8ef937",
+            "hf-mirror": "05a9558bb557e8a0fcf54422070d3daab4b379da",
+            "huggingface": "05a9558bb557e8a0fcf54422070d3daab4b379da"
+          }
+        },
+        {
+          "path": "runtime_manifest.json",
+          "size": 1080,
+          "sha256": "6473ae7d0106a2e369e442c72a71d2d46d8fbd3fe18c80d80b1b46e4aa241930",
+          "sourceRevisions": {
+            "modelscope": "89b13ac1ea1feacdc4aae2cb68d92cd88b094366",
+            "hf-mirror": "05a9558bb557e8a0fcf54422070d3daab4b379da",
+            "huggingface": "05a9558bb557e8a0fcf54422070d3daab4b379da"
+          }
+        },
+        {
+          "path": "registration/registration_manifest.json",
+          "size": 165,
+          "sha256": "36ef9d2f435f0f7b5ab66dc78a44411a24c0ab9e3a2c63738babe575747a584f",
+          "sourceRevisions": {
+            "modelscope": "93440a8d2c7080d9a28acfd070ebf79480d6529b",
+            "hf-mirror": "05a9558bb557e8a0fcf54422070d3daab4b379da",
+            "huggingface": "05a9558bb557e8a0fcf54422070d3daab4b379da"
+          }
+        },
+        {
+          "path": "registration/codec_encoder_fp16.onnx",
+          "size": 940787,
+          "sha256": "e856d7999442cdc8f1f2ed0d2c055532cf359f0dd6d9a44fd4b98584c5d5dfa5",
+          "sourceRevisions": {
+            "modelscope": "98e8095e6ba50846520487bb771033f698b57081",
+            "hf-mirror": "05a9558bb557e8a0fcf54422070d3daab4b379da",
+            "huggingface": "05a9558bb557e8a0fcf54422070d3daab4b379da"
+          }
+        },
+        {
+          "path": "registration/codec_encoder_fp16.onnx.data",
+          "size": 414425088,
+          "sha256": "19c740fcc4d45aa2546e9ab86e31c6200955c4b0a139758296fbf1064bf009cd",
+          "sourceRevisions": {
+            "modelscope": "86a06ee75ca2b46cd649ab9ee193e0fbb38bd2c0",
+            "hf-mirror": "05a9558bb557e8a0fcf54422070d3daab4b379da",
+            "huggingface": "05a9558bb557e8a0fcf54422070d3daab4b379da"
+          }
+        }
+      ],
+      "sources": [
+        {
+          "id": "modelscope",
+          "label": "ModelScope（国内主源）",
+          "urlTemplate": "https://www.modelscope.cn/models/{repo}/resolve/{revision}/{path}",
+          "domestic": true,
+          "repo": "Edge0/Audio8-TTS-Preview-0.6B-ONNX-INT4",
+          "revision": ""
+        },
+        {
+          "id": "hf-mirror",
+          "label": "hf-mirror（国内备用）",
+          "urlTemplate": "https://hf-mirror.com/{repo}/resolve/{revision}/{path}",
+          "domestic": true,
+          "repo": "Edge0/Audio8-TTS-Preview-0.6B-ONNX-INT4",
+          "revision": "05a9558bb557e8a0fcf54422070d3daab4b379da"
+        },
+        {
+          "id": "huggingface",
+          "label": "Hugging Face（官方直连）",
+          "urlTemplate": "https://huggingface.co/{repo}/resolve/{revision}/{path}",
+          "domestic": false,
+          "repo": "Edge0/Audio8-TTS-Preview-0.6B-ONNX-INT4",
+          "revision": "05a9558bb557e8a0fcf54422070d3daab4b379da"
+        }
+      ]
+    }
+  ]
+}
