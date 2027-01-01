@@ -76,13 +76,16 @@ class UpdateManager(
             it.copy(
                 policy = policy,
                 currentVersion = currentVersion,
-                canInstallPackages = canRequestPackageInstalls(),
             )
         }
-        restorePendingUpdate()
-        if (policy != UpdatePolicy.OFF) {
-            autoCheckJob?.cancel()
-            autoCheckJob = scope.launch {
+        // Disk scans and the pending-APK hash check can touch tens of megabytes; keep them off the
+        // main thread so cold start only pays for the cheap flow update above.
+        scope.launch {
+            val canInstall = withContext(Dispatchers.IO) { runCatching { canRequestPackageInstalls() }.getOrDefault(false) }
+            _state.update { it.copy(canInstallPackages = canInstall) }
+            withContext(Dispatchers.IO) { runCatching { restorePendingUpdate() } }
+            if (policy != UpdatePolicy.OFF) {
+                autoCheckJob?.cancel()
                 delay(AUTO_CHECK_DELAY_MS)
                 if (_state.value.policy != UpdatePolicy.OFF) check(manual = false)
             }

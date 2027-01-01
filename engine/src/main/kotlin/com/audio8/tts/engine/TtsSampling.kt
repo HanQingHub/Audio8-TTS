@@ -94,41 +94,48 @@ internal object TtsSampling {
             base[rank] = p
             baseSum += p
         }
-        val masked = s.masked
-        for (i in 0 until n) masked[i] = logits[i].toDouble()
+        // Nucleus prefix: ranks >= keepCount are masked out. Walking the cumulative mass stops at
+        // the first rank that crosses top-p / top-k (same predicate and order as the full loop).
+        var keepCount = n
         var running = 0.0
         for (rank in 0 until n) {
             running += base[rank] / baseSum
             if (rank >= 1 && (running > topP || rank >= topK)) {
-                masked[order[rank]] = Double.NEGATIVE_INFINITY
+                keepCount = rank
+                break
             }
         }
+        val probs = s.probs
+        java.util.Arrays.fill(probs, 0, n, 0.0)
+        // maxScaled only ranges over the unmasked prefix; masked entries are -inf in the original
+        // formulation and cannot influence the scaled maximum.
         var maxScaled = Double.NEGATIVE_INFINITY
-        for (i in 0 until n) {
-            val scaled = masked[i] / temperature
+        for (rank in 0 until keepCount) {
+            val scaled = logits[order[rank]].toDouble() / temperature
             if (scaled > maxScaled) maxScaled = scaled
         }
         if (maxScaled == Double.NEGATIVE_INFINITY) throw EngineException("采样候选全部被过滤")
-        val probs = s.probs
-        var probSum = 0.0
-        for (i in 0 until n) {
-            val e = if (masked[i] == Double.NEGATIVE_INFINITY) 0.0 else Math.exp(masked[i] / temperature - maxScaled)
-            probs[i] = e
-            probSum += e
+        for (rank in 0 until keepCount) {
+            probs[order[rank]] = Math.exp(logits[order[rank]].toDouble() / temperature - maxScaled)
         }
+        var probSum = 0.0
+        for (i in 0 until n) probSum += probs[i]
         if (!(probSum > 0.0) || probSum.isInfinite()) throw EngineException("采样概率计算失败 (sum=$probSum)")
         for (i in 0 until n) probs[i] /= probSum
 
         var bestIndex = 0
         var bestScore = Double.NEGATIVE_INFINITY
         for (i in 0 until n) {
+            // Every index consumes exactly one draw, preserving the RNG stream of the original
+            // formulation even for masked candidates (whose probability is 0).
+            val u = rng.nextDouble().coerceIn(1e-12, if (gumbelStyle) 1.0 - 1e-12 else 1.0)
+            if (probs[i] <= 0.0) continue
             val score: Double
             if (gumbelStyle) {
-                val u = rng.nextDouble().coerceIn(1e-12, 1.0 - 1e-12)
                 val gumbel = -Math.log(-Math.log(u))
                 score = Math.log(probs[i].coerceIn(1e-300, 1.0)) + gumbel
             } else {
-                val noise = -Math.log(rng.nextDouble().coerceIn(1e-12, 1.0))
+                val noise = -Math.log(u)
                 score = probs[i] / noise
             }
             if (i == 0 || score > bestScore) {

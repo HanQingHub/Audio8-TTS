@@ -98,10 +98,36 @@ internal sealed class RealBuf(val dtype: OnnxJavaType, val size: Int) {
         OnnxJavaType.FLOAT16 -> 2
         else -> throw EngineException("不支持的激活/缓存数据类型：$dtype（仅支持 float32/float16）")
     }
+    /** Size of the backing storage in bytes. */
+    val byteSize: Int = Math.multiplyExact(size, elementBytes)
     protected val storage: ByteBuffer =
-        ByteBuffer.allocateDirect(Math.multiplyExact(size, elementBytes)).order(ByteOrder.nativeOrder())
+        ByteBuffer.allocateDirect(byteSize).order(ByteOrder.nativeOrder())
 
-    abstract fun zero()
+    /** Zeroes the whole buffer with a bulk native-order copy (no per-element JNI writes). */
+    open fun zero() {
+        val d = storage.duplicate()
+        d.position(0).limit(byteSize)
+        var remaining = byteSize
+        while (remaining > 0) {
+            val n = minOf(remaining, zeroChunk.capacity())
+            val z = zeroChunk.duplicate()
+            z.position(0).limit(n)
+            d.put(z)
+            remaining -= n
+        }
+    }
+
+    /**
+     * A duplicate byte view of the full buffer (position 0, limit [byteSize]) used for bulk I/O and
+     * cross-buffer copies. Mutating the view's content mutates this buffer; positions/limits are
+     * independent of other views.
+     */
+    fun rawView(): ByteBuffer {
+        val d = storage.duplicate()
+        d.position(0).limit(byteSize)
+        return d
+    }
+
     abstract fun copyFrom(src: RealBuf)
 
     /** dst[dstOffset + i] = src[srcOffset + i]; both buffers must have the same dtype. */
@@ -127,6 +153,8 @@ internal sealed class RealBuf(val dtype: OnnxJavaType, val size: Int) {
     )
 
     companion object {
+        private val zeroChunk: ByteBuffer = ByteBuffer.allocateDirect(64 * 1024)
+
         fun zeros(dtype: OnnxJavaType, size: Int): RealBuf = when (dtype) {
             OnnxJavaType.FLOAT -> FloatBuf(size)
             OnnxJavaType.FLOAT16 -> HalfBuf(size)
@@ -150,9 +178,6 @@ internal class FloatBuf(size: Int) : RealBuf(OnnxJavaType.FLOAT, size) {
         return tensor.floatBuffer
     }
 
-    override fun zero() {
-        for (i in 0 until size) view.put(i, 0f)
-    }
     override fun copyFrom(src: RealBuf) {
         if (src !is FloatBuf) throw EngineException("缓存数据类型不一致：FLOAT vs ${src.dtype}")
         val d = view.duplicate(); d.position(0).limit(size)
@@ -206,16 +231,19 @@ internal class FloatBuf(size: Int) : RealBuf(OnnxJavaType.FLOAT, size) {
             throw EngineException("$context：分段拷贝越界（src=$srcOffset 段数=$n 段长=$segmentLen 源元素=${s.remaining()}）")
         }
         if (segmentLen == 0) return
-        // Absolute-index copy: no per-segment buffer duplication (the KV delta write runs every frame).
+        // Bulk slice copies: each contiguous run is a direct memcpy instead of per-element JNI puts/gets.
+        val d = view.duplicate()
+        val src = s.duplicate()
+        var srcBase = srcOffset
         for (i in 0 until n) {
             val dst = dstOffsets[i]
             if (dst < 0 || dst + segmentLen > size) throw EngineException("$context：目标分段越界（dst=$dst len=$segmentLen 目标=$size）")
-            val srcBase = srcOffset + i * segmentLen
-            var k = 0
-            while (k < segmentLen) {
-                view.put(dst + k, s.get(srcBase + k))
-                k++
-            }
+            d.limit(dst + segmentLen)
+            d.position(dst)
+            src.limit(srcBase + segmentLen)
+            src.position(srcBase)
+            d.put(src)
+            srcBase += segmentLen
         }
     }
 }
@@ -229,9 +257,6 @@ internal class HalfBuf(size: Int) : RealBuf(OnnxJavaType.FLOAT16, size) {
         return tensor.shortBuffer
     }
 
-    override fun zero() {
-        for (i in 0 until size) view.put(i, 0.toShort())
-    }
     override fun copyFrom(src: RealBuf) {
         if (src !is HalfBuf) throw EngineException("缓存数据类型不一致：FLOAT16 vs ${src.dtype}")
         val d = view.duplicate(); d.position(0).limit(size)
@@ -284,16 +309,19 @@ internal class HalfBuf(size: Int) : RealBuf(OnnxJavaType.FLOAT16, size) {
             throw EngineException("$context：分段拷贝越界（src=$srcOffset 段数=$n 段长=$segmentLen 源元素=${s.remaining()}）")
         }
         if (segmentLen == 0) return
-        // Absolute-index copy: no per-segment buffer duplication (the KV delta write runs every frame).
+        // Bulk slice copies: each contiguous run is a direct memcpy instead of per-element JNI puts/gets.
+        val d = view.duplicate()
+        val src = s.duplicate()
+        var srcBase = srcOffset
         for (i in 0 until n) {
             val dst = dstOffsets[i]
             if (dst < 0 || dst + segmentLen > size) throw EngineException("$context：目标分段越界（dst=$dst len=$segmentLen 目标=$size）")
-            val srcBase = srcOffset + i * segmentLen
-            var k = 0
-            while (k < segmentLen) {
-                view.put(dst + k, s.get(srcBase + k))
-                k++
-            }
+            d.limit(dst + segmentLen)
+            d.position(dst)
+            src.limit(srcBase + segmentLen)
+            src.position(srcBase)
+            d.put(src)
+            srcBase += segmentLen
         }
     }
 }
@@ -499,6 +527,13 @@ internal fun resolveModelFile(modelDir: Path, name: String): Path {
  * execution provider is requested and CPU-EP fallback is disabled
  * (`session.disable_cpu_ep_fallback=1`) so an unsupported graph fails loudly instead of silently
  * running on the CPU while reporting "nnapi". Every failure is surfaced as [EngineException].
+ *
+ * When [optimizedCache] is true the graph-optimized model is persisted next to the source model
+ * (it stays self-contained: the optimized file references the original external `.data` file) and
+ * reused on later loads, skipping the expensive graph optimization pass. The cache name embeds the
+ * ORT version, backend, optimization level and the source/external-data file size+mtime, so a
+ * model update or runtime upgrade simply misses the cache. A corrupt cache file is deleted and the
+ * load falls back to the raw model.
  */
 internal fun openOrtSession(
     env: OrtEnvironment,
@@ -507,8 +542,44 @@ internal fun openOrtSession(
     threads: Int,
     backend: InferenceBackend,
     requireOrt123: Boolean = false,
+    optimizedCache: Boolean = false,
 ): OrtSession {
     if (!Files.isRegularFile(modelPath)) throw EngineException("找不到${label}模型文件：$modelPath")
+    val cacheFile: Path? = if (optimizedCache) optimizedCachePath(env, modelPath, backend) else null
+    if (cacheFile != null && Files.isRegularFile(cacheFile)) {
+        try {
+            return createOrtSession(env, cacheFile, label, threads, backend, requireOrt123, null)
+        } catch (e: Exception) {
+            // Stale or damaged cache: drop it and fall back to the source model (which rebuilds it).
+            runCatching { Files.deleteIfExists(cacheFile) }
+        }
+    }
+    val tmpCache: Path? = cacheFile?.resolveSibling(cacheFile.fileName.toString() + ".tmp")
+    val session = createOrtSession(env, modelPath, label, threads, backend, requireOrt123, tmpCache)
+    if (cacheFile != null && tmpCache != null && Files.isRegularFile(tmpCache)) {
+        try {
+            try {
+                Files.move(tmpCache, cacheFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(tmpCache, cacheFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+            cleanupStaleOptimizedCaches(modelPath, cacheFile)
+        } catch (_: Exception) {
+            runCatching { Files.deleteIfExists(tmpCache) }
+        }
+    }
+    return session
+}
+
+private fun createOrtSession(
+    env: OrtEnvironment,
+    modelPath: Path,
+    label: String,
+    threads: Int,
+    backend: InferenceBackend,
+    requireOrt123: Boolean,
+    optimizedModelDest: Path?,
+): OrtSession {
     var options: OrtSession.SessionOptions? = null
     try {
         val opts = OrtSession.SessionOptions()
@@ -517,6 +588,9 @@ internal fun openOrtSession(
         opts.setInterOpNumThreads(maxOf(1, threads / 2))
         opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
         opts.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
+        if (optimizedModelDest != null) {
+            opts.setOptimizedModelFilePath(optimizedModelDest.toAbsolutePath().toString())
+        }
         // ORT 1.20.x .. 1.22.x miscompile the 0.6B int4 slow_ar graph: the "-inf" attention-mask
         // constants get constant-folded to NaN, so every logit/hidden comes out NaN (reproduced with
         // stock Python wheels 1.20.1, 1.21.1 and 1.22.0; fixed upstream in 1.23.0). ORT 1.23.x in
@@ -550,6 +624,40 @@ internal fun openOrtSession(
                 options.close()
             } catch (_: Exception) {
                 // best-effort release of the options handle
+            }
+        }
+    }
+}
+
+/** Path of the persisted graph-optimized model for [modelPath], or null when the folder is not writable. */
+private fun optimizedCachePath(env: OrtEnvironment, modelPath: Path, backend: InferenceBackend): Path? {
+    val dir = modelPath.parent ?: return null
+    if (!Files.isDirectory(dir) || !Files.isWritable(dir)) return null
+    val modelName = modelPath.fileName.toString()
+    val dataPath = dir.resolve("$modelName.data")
+    val signature = buildString {
+        append(env.version).append('|').append(backend.id).append('|').append("ALL_OPT")
+        append('|').append(modelName).append('|').append(Files.size(modelPath)).append('|').append(Files.getLastModifiedTime(modelPath).toMillis())
+        if (Files.isRegularFile(dataPath)) {
+            append('|').append(Files.size(dataPath)).append('|').append(Files.getLastModifiedTime(dataPath).toMillis())
+        }
+    }
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(signature.toByteArray(Charsets.UTF_8))
+    val tag = digest.take(6).joinToString("") { "%02x".format(it) }
+    return dir.resolve("$modelName.$tag.opt.onnx")
+}
+
+/** Removes older optimized-model files for the same source model (other ORT versions / model revisions). */
+private fun cleanupStaleOptimizedCaches(modelPath: Path, keep: Path) {
+    val dir = modelPath.parent ?: return
+    val prefix = modelPath.fileName.toString() + "."
+    runCatching {
+        Files.newDirectoryStream(dir).use { stream ->
+            for (p in stream) {
+                val name = p.fileName.toString()
+                if (name.startsWith(prefix) && name.endsWith(".opt.onnx") && p != keep) {
+                    runCatching { Files.deleteIfExists(p) }
+                }
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.audio8.tts.controller
 
 import android.content.Context
+import android.util.Log
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.audio8.tts.audio.AudioEffects
@@ -95,6 +96,8 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -116,7 +119,7 @@ import kotlinx.coroutines.withContext
  */
 class Audio8Controller(
     private val context: Context,
-    private val catalog: ModelCatalog,
+    catalogProvider: () -> ModelCatalog,
     private val prefs: AppPrefs,
     private val networkPolicy: com.audio8.tts.download.NetworkPolicy,
     private val baseDir: File,
@@ -125,6 +128,11 @@ class Audio8Controller(
     private val transport: com.audio8.tts.download.HttpTransport? = null,
 ) {
     private val appContext: Context = context.applicationContext
+    /**
+     * Bundled model catalog, parsed lazily on a worker thread (first accessed by the boot
+     * coroutine) so class/resource parsing never blocks Application.onCreate or the first frame.
+     */
+    private val catalog: ModelCatalog by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { catalogProvider() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -145,8 +153,12 @@ class Audio8Controller(
     private val voiceStore = VoiceStore(File(baseDir, "voices"))
     private val outputDir = File(baseDir, "output")
     private val workDir = File(baseDir, "work")
+    /** Engine-owned caches: persisted prefix states, compiled tokenizer and optimized graph caches. */
+    private val engineCacheDir = File(baseDir, "engine-cache")
+    /** Guards background persistence of model installation flags. */
+    private val installFlagLock = Any()
 
-    private val _state = MutableStateFlow(Audio8UiState())
+    private val _state = MutableStateFlow(Audio8UiState(booting = true))
     val state: StateFlow<Audio8UiState> = _state.asStateFlow()
 
     var host: Audio8Host? = null
@@ -186,24 +198,28 @@ class Audio8Controller(
     private val httpTransport: com.audio8.tts.download.HttpTransport =
         transport ?: com.audio8.tts.download.HttpUrlConnectionTransport()
 
-    private val download: ModelDownloadManager = ModelDownloadManager(
-        catalog = catalog,
-        packageId = QUALITY_PACKAGE_ID,
-        targetDir = qualityModelDir,
-        transport = httpTransport,
-        networkPolicy = networkPolicy,
-        config = DownloadConfig(),
-        scope = ioScope,
-    )
-    private val downloadLight: ModelDownloadManager = ModelDownloadManager(
-        catalog = catalog,
-        packageId = LIGHT_PACKAGE_ID,
-        targetDir = lightModelDir,
-        transport = httpTransport,
-        networkPolicy = networkPolicy,
-        config = DownloadConfig(),
-        scope = ioScope,
-    )
+    private val download: ModelDownloadManager by lazy {
+        ModelDownloadManager(
+            catalog = catalog,
+            packageId = QUALITY_PACKAGE_ID,
+            targetDir = qualityModelDir,
+            transport = httpTransport,
+            networkPolicy = networkPolicy,
+            config = DownloadConfig(),
+            scope = ioScope,
+        )
+    }
+    private val downloadLight: ModelDownloadManager by lazy {
+        ModelDownloadManager(
+            catalog = catalog,
+            packageId = LIGHT_PACKAGE_ID,
+            targetDir = lightModelDir,
+            transport = httpTransport,
+            networkPolicy = networkPolicy,
+            config = DownloadConfig(),
+            scope = ioScope,
+        )
+    }
 
     /** In-app update channel (GitHub Releases). Owns its own state slice mirrored into [Audio8UiState.update]. */
     private val updateManager: UpdateManager = UpdateManager(
@@ -256,111 +272,134 @@ class Audio8Controller(
 
     private val started = AtomicBoolean(false)
 
+    /**
+     * Full boot sequence. Runs entirely on [ioScope]: shared-preference XML parsing, history/voice
+     * scans and model-file checks happen off the main thread and in parallel, then one complete
+     * state is published (booting = false). The main thread only pays for constructing the
+     * controller and scheduling this coroutine.
+     */
     private fun restoreAndStart() {
-        // --- persisted simple preferences -------------------------------------------------------
-        val privacy = prefs.getBool(AppPrefs.KEY_PRIVACY_ACCEPTED, false)
-        val theme = runCatching { ThemeMode.valueOf(prefs.getString(AppPrefs.KEY_THEME_MODE, ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name) }.getOrDefault(ThemeMode.SYSTEM)
-        val wifiOnly = prefs.getBool(AppPrefs.KEY_WIFI_ONLY, true)
-        val advancedUnlocked = prefs.getBool(AppPrefs.KEY_ADVANCED_UNLOCKED, false)
+        val bootStartedNs = System.nanoTime()
+        ioScope.launch {
+            // --- persisted scalar preferences (SharedPreferences file load happens here, off main) ---
+            val privacy = prefs.getBool(AppPrefs.KEY_PRIVACY_ACCEPTED, false)
+            val theme = runCatching {
+                ThemeMode.valueOf(prefs.getString(AppPrefs.KEY_THEME_MODE, ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name)
+            }.getOrDefault(ThemeMode.SYSTEM)
+            val wifiOnly = prefs.getBool(AppPrefs.KEY_WIFI_ONLY, true)
+            val advancedUnlocked = prefs.getBool(AppPrefs.KEY_ADVANCED_UNLOCKED, false)
 
-        var settings = AppSettings.Default
-        var storedModel: Audio8ModelId? = null
-        prefs.getString(AppPrefs.KEY_SETTINGS_JSON)?.let { json ->
-            AppSettingsCodec.decode(json).onSuccess {
-                settings = it.settings
-                storedModel = it.model
+            var settings = AppSettings.Default
+            var storedModel: Audio8ModelId? = null
+            prefs.getString(AppPrefs.KEY_SETTINGS_JSON)?.let { json ->
+                AppSettingsCodec.decode(json).onSuccess {
+                    settings = it.settings
+                    storedModel = it.model
+                }
             }
-        }
-        val savedModelId = storedModel ?: runCatching { Audio8ModelId.valueOf(prefs.getString(AppPrefs.KEY_CURRENT_MODEL, Audio8ModelId.PREVIEW_0_1B.name)!!) }.getOrDefault(Audio8ModelId.PREVIEW_0_1B)
+            val savedModelId = storedModel ?: runCatching {
+                Audio8ModelId.valueOf(prefs.getString(AppPrefs.KEY_CURRENT_MODEL, Audio8ModelId.PREVIEW_0_1B.name)!!)
+            }.getOrDefault(Audio8ModelId.PREVIEW_0_1B)
+            val savedOrder = prefs.getString(AppPrefs.KEY_SOURCE_ORDER)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+                ?.takeIf { it.isNotEmpty() }
+            val lightCached = prefs.getBool(AppPrefs.KEY_LIGHT_INSTALLED, false)
+            val qualityCached = prefs.getBool(AppPrefs.KEY_QUALITY_INSTALLED, false)
 
-        val savedOrder = prefs.getString(AppPrefs.KEY_SOURCE_ORDER)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
-            ?.takeIf { it.isNotEmpty() }
-        val validSourceIds = catalog.pkg(QUALITY_PACKAGE_ID).sources.map { it.id }.toSet()
-        val quality = catalog.pkg(QUALITY_PACKAGE_ID)
-        val effectiveOrder: List<String> = (savedOrder?.filter { it in validSourceIds }?.distinct().orEmpty() + quality.sources.map { it.id })
-            .filter { it in validSourceIds }.distinct()
-        if (savedOrder != null) runCatching {
-            download.setSourceOrder(effectiveOrder)
-            downloadLight.setSourceOrder(effectiveOrder)
-        }
-        runCatching {
-            download.setWifiOnly(wifiOnly)
-            downloadLight.setWifiOnly(wifiOnly)
-        }
+            // --- parallel disk work: voices, history, install markers/sizes -------------------------
+            val voicesDeferred = async { runCatching { loadVoices() }.getOrDefault(emptyList()) }
+            val historyDeferred = async { runCatching { historyStore.load() }.getOrDefault(emptyList()) }
+            val lightDeferred = async { runCatching { isLightInstalledOnDisk() }.getOrDefault(false) }
+            val qualityDeferred = async { runCatching { isQualityInstalledOnDisk() }.getOrDefault(false) }
 
-        val histories = runCatching { historyStore.load() }.getOrElse { emptyList() }
-        val voices = loadVoices()
-
-        val qualityInstalledAtBoot = inspectQualityInstallation()
-        val lightInstalledAtBoot = inspectLightInstallation()
-
-        _state.value = Audio8UiState(
-            privacyAccepted = privacy,
-            themeMode = theme,
-            wifiOnly = wifiOnly,
-            advancedUnlocked = advancedUnlocked,
-            settings = settings,
-            currentModel = savedModelId,
-            selectedVoiceId = voices.firstOrNull { it.origin == VoiceOrigin.DEFAULT }?.id ?: voices.firstOrNull()?.id,
-            voices = voices,
-            history = histories,
-            models = com.audio8.tts.ui.ModelStoreState(
-                light = LightModelState(
-                    status = if (lightInstalledAtBoot) LightModelStatus.READY else LightModelStatus.NOT_DOWNLOADED,
-                    downloadedBytes = if (lightInstalledAtBoot) catalog.pkg(LIGHT_PACKAGE_ID).totalBytes else 0L,
-                    totalBytes = catalog.pkg(LIGHT_PACKAGE_ID).totalBytes,
-                    sha256Verified = lightInstalledAtBoot,
-                ),
-                quality = QualityModelState(
-                    status = if (qualityInstalledAtBoot) QualityModelStatus.INSTALLED else QualityModelStatus.NOT_DOWNLOADED,
-                    totalBytes = catalog.pkg(QUALITY_PACKAGE_ID).totalBytes,
-                    sha256Verified = qualityInstalledAtBoot,
-                ),
-            ),
-            downloads = buildDownloadsState(),
-            playback = PlaybackState(),
-        )
-        // Default voice for 0.1B: stored as a real VoiceProfile with the package reference codes.
-        if (lightInstalledAtBoot && voices.none { it.origin == VoiceOrigin.DEFAULT }) {
-            ensureDefaultVoiceProfile()
-        }
-        refreshStorageUsage()
-
-        // --- observers -------------------------------------------------------------------------
-        scope.launch {
-            download.progress.collect { p -> onDownloadProgress(p) }
-        }
-        scope.launch {
-            downloadLight.progress.collect { p -> onLightProgress(p) }
-        }
-        // Update channel: mirror UpdateManager's slice into the single UI state, then run its boot check.
-        scope.launch {
-            updateManager.state.collect { u -> _state.update { it.copy(update = u) } }
-        }
-        updateManager.onAppStarted()
-        // Initial progress snapshot may have been emitted before collection started.
-        onDownloadProgress(download.progress.value)
-        onLightProgress(downloadLight.progress.value)
-        if (!lightInstalledAtBoot) {
-            val hasPartial = File(lightModelDir, ".partial").let { it.isDirectory && (it.list()?.isNotEmpty() == true) }
-            if (hasPartial) updateLight { it.copy(status = LightModelStatus.PAUSED, pauseReason = "上次下载被中断，已保留临时分卷，可点击继续下载") }
-        }
-        if (!qualityInstalledAtBoot && qualityDirHasFiles()) {
-            // A previous session may have been killed mid-download: keep partial data and offer resume.
-            val hasPartial = File(qualityModelDir, ".partial").let { it.isDirectory && (it.list()?.isNotEmpty() == true) }
-            if (hasPartial) updateQuality { it.copy(status = QualityModelStatus.PAUSED, pauseReason = "上次下载被中断，已保留临时分卷，可点击继续下载") }
-        }
-        detectHardwareInternal(show = false)
-        // Load the saved model only when its package is installed; otherwise the UI offers the download.
-        val savedInstalled = when (savedModelId) {
-            Audio8ModelId.PREVIEW_0_1B -> lightInstalledAtBoot
-            Audio8ModelId.PREVIEW_0_6B -> qualityInstalledAtBoot
-        }
-        if (savedInstalled) {
-            scope.launch {
-                // Load the saved model asynchronously; UI stays responsive while native sessions initialize.
-                loadEngine(savedModelId, reason = LoadReason.BOOT)
+            val validSourceIds = catalog.pkg(QUALITY_PACKAGE_ID).sources.map { it.id }.toSet()
+            val quality = catalog.pkg(QUALITY_PACKAGE_ID)
+            val effectiveOrder: List<String> = (savedOrder?.filter { it in validSourceIds }?.distinct().orEmpty() + quality.sources.map { it.id })
+                .filter { it in validSourceIds }.distinct()
+            if (savedOrder != null) runCatching {
+                download.setSourceOrder(effectiveOrder)
+                downloadLight.setSourceOrder(effectiveOrder)
             }
+            runCatching {
+                download.setWifiOnly(wifiOnly)
+                downloadLight.setWifiOnly(wifiOnly)
+            }
+
+            val voices = voicesDeferred.await()
+            val histories = historyDeferred.await()
+            val lightOk = lightDeferred.await()
+            val qualityOk = qualityDeferred.await()
+            persistInstallFlag(isLight = true, installed = lightOk)
+            persistInstallFlag(isLight = false, installed = qualityOk)
+
+            val lightTotal = catalog.pkg(LIGHT_PACKAGE_ID).totalBytes
+            val qualityTotal = quality.totalBytes
+            val selectedVoiceId = voices.firstOrNull { it.origin == VoiceOrigin.DEFAULT }?.id ?: voices.firstOrNull()?.id
+            _state.value = Audio8UiState(
+                booting = false,
+                privacyAccepted = privacy,
+                themeMode = theme,
+                wifiOnly = wifiOnly,
+                advancedUnlocked = advancedUnlocked,
+                settings = settings,
+                currentModel = savedModelId,
+                selectedVoiceId = selectedVoiceId,
+                voices = voices,
+                history = histories,
+                models = com.audio8.tts.ui.ModelStoreState(
+                    light = LightModelState(
+                        status = if (lightOk) LightModelStatus.READY else LightModelStatus.NOT_DOWNLOADED,
+                        downloadedBytes = if (lightOk) lightTotal else 0L,
+                        totalBytes = lightTotal,
+                        sha256Verified = lightOk,
+                    ),
+                    quality = QualityModelState(
+                        status = if (qualityOk) QualityModelStatus.INSTALLED else QualityModelStatus.NOT_DOWNLOADED,
+                        totalBytes = qualityTotal,
+                        sha256Verified = qualityOk,
+                    ),
+                ),
+                downloads = buildDownloadsState(),
+                playback = PlaybackState(),
+            )
+
+            // --- observers -------------------------------------------------------------------------
+            scope.launch { download.progress.collect { p -> onDownloadProgress(p) } }
+            scope.launch { downloadLight.progress.collect { p -> onLightProgress(p) } }
+            scope.launch { updateManager.state.collect { u -> _state.update { it.copy(update = u) } } }
+            onDownloadProgress(download.progress.value)
+            onLightProgress(downloadLight.progress.value)
+
+            // Default voice for 0.1B: stored as a real VoiceProfile with the package reference codes.
+            if (lightOk && voices.none { it.origin == VoiceOrigin.DEFAULT }) ensureDefaultVoiceProfile()
+            if (!lightOk) {
+                val hasPartial = File(lightModelDir, ".partial").let { it.isDirectory && (it.list()?.isNotEmpty() == true) }
+                if (hasPartial) updateLight { it.copy(status = LightModelStatus.PAUSED, pauseReason = "上次下载被中断，已保留临时分卷，可点击继续下载") }
+            }
+            if (!qualityOk && qualityDirHasFiles()) {
+                // A previous session may have been killed mid-download: keep partial data and offer resume.
+                val hasPartial = File(qualityModelDir, ".partial").let { it.isDirectory && (it.list()?.isNotEmpty() == true) }
+                if (hasPartial) updateQuality { it.copy(status = QualityModelStatus.PAUSED, pauseReason = "上次下载被中断，已保留临时分卷，可点击继续下载") }
+            }
+
+            // Load the saved model as soon as its package is confirmed on disk.
+            val savedInstalled = when (savedModelId) {
+                Audio8ModelId.PREVIEW_0_1B -> lightOk
+                Audio8ModelId.PREVIEW_0_6B -> qualityOk
+            }
+            if (savedInstalled) {
+                scope.launch { loadEngine(savedModelId, reason = LoadReason.BOOT) }
+            } else if ((savedModelId == Audio8ModelId.PREVIEW_0_1B && lightCached) || (savedModelId == Audio8ModelId.PREVIEW_0_6B && qualityCached)) {
+                Log.w(TAG, "Cached install flag was stale for ${savedModelId.shortName}; model files missing")
+            }
+
+            // Full SHA-256 re-verification of ~1-2 GB of model files is deferred so it never competes
+            // with the first frame, engine session init or the first synthesis.
+            if (lightOk) scheduleBackgroundVerify(isLight = true)
+            if (qualityOk) scheduleBackgroundVerify(isLight = false)
+            detectHardwareInternal(show = false)
+            refreshStorageUsage()
+            updateManager.onAppStarted()
+            Log.i(TAG, "Audio8Bootstrap in ${(System.nanoTime() - bootStartedNs) / 1_000_000} ms (light=$lightOk quality=$qualityOk voices=${voices.size} history=${histories.size})")
         }
     }
 
@@ -423,15 +462,56 @@ class Audio8Controller(
         }
     }
 
-    /** Reads install state from disk; verifies all 0.1B files in the background after a fast size check. */
-    private fun inspectLightInstallation(): Boolean {
-        val ok = isLightInstalledOnDisk()
-        if (ok) {
-            scope.launch {
+    private fun persistInstallFlag(isLight: Boolean, installed: Boolean) {
+        synchronized(installFlagLock) {
+            val key = if (isLight) AppPrefs.KEY_LIGHT_INSTALLED else AppPrefs.KEY_QUALITY_INSTALLED
+            if (prefs.getBool(key, false) != installed) prefs.putBool(key, installed)
+        }
+    }
+
+    private fun isQualityInstalledOnDisk(): Boolean {
+        val marker = File(qualityModelDir, ".install-complete")
+        if (!marker.isFile) return false
+        val pkg = catalog.pkg(QUALITY_PACKAGE_ID)
+        return pkg.files.all { f ->
+            val file = File(qualityModelDir, f.path)
+            file.isFile && file.length() == f.size
+        }
+    }
+
+    /**
+     * Schedules the full SHA-256 re-verification of an installed model package in the background.
+     * It waits until the app has been idle for a while and never runs while the engine is loading
+     * or a synthesis is active, so ~1-2 GB of flash reads do not slow down startup or inference.
+     */
+    private fun scheduleBackgroundVerify(isLight: Boolean) {
+        if (isLight && lightVerifyScheduled.getAndSet(true)) return
+        if (!isLight && qualityVerifyScheduled.getAndSet(true)) return
+        ioScope.launch {
+            delay(BACKGROUND_VERIFY_DELAY_MS)
+            // Yield while the engine is loading or synthesizing; re-check periodically.
+            var waited = 0L
+            while (waited < BACKGROUND_VERIFY_MAX_WAIT_MS && (synthesisRunning.get() || _state.value.synthesis.phase.isActive)) {
+                delay(2_000)
+                waited += 2_000
+            }
+            if (isLight) {
                 val report = runCatching { downloadLight.verifyInstalled() }.getOrNull()
                 val allOk = report?.ok == true
                 lightReportVerified = allOk
+                if (!allOk) persistInstallFlag(isLight = true, installed = false)
                 updateLight {
+                    it.copy(
+                        sha256Verified = allOk,
+                        sha256Note = if (allOk && report != null) "启动时后台复核：${report.files.size} 个文件全部匹配清单 SHA-256。" else "启动复核发现文件不完整，请点击“校验 SHA-256”或重新下载。",
+                    )
+                }
+            } else {
+                val report = runCatching { download.verifyInstalled() }.getOrNull()
+                val allOk = report?.ok == true
+                qualityReportVerified = allOk
+                if (!allOk) persistInstallFlag(isLight = false, installed = false)
+                updateQuality {
                     it.copy(
                         sha256Verified = allOk,
                         sha256Note = if (allOk && report != null) "启动时后台复核：${report.files.size} 个文件全部匹配清单 SHA-256。" else "启动复核发现文件不完整，请点击“校验 SHA-256”或重新下载。",
@@ -439,35 +519,12 @@ class Audio8Controller(
                 }
             }
         }
-        return ok
     }
+
+    private val lightVerifyScheduled = AtomicBoolean(false)
+    private val qualityVerifyScheduled = AtomicBoolean(false)
 
     private fun qualityDirHasFiles(): Boolean = qualityModelDir.isDirectory && (qualityModelDir.list()?.isNotEmpty() == true)
-
-    /** Reads install state from disk: full SHA-256 verification is expensive, so boot trusts the completion marker + sizes, then verifies in background. */
-    private fun inspectQualityInstallation(): Boolean {
-        val marker = File(qualityModelDir, ".install-complete")
-        if (!marker.isFile) return false
-        val pkg = catalog.pkg(QUALITY_PACKAGE_ID)
-        return pkg.files.all { f ->
-            val file = File(qualityModelDir, f.path)
-            file.isFile && file.length() == f.size
-        }.also { ok ->
-            if (ok) {
-                scope.launch {
-                    val report = runCatching { download.verifyInstalled() }.getOrNull()
-                    val allOk = report?.ok == true
-                    qualityReportVerified = allOk
-                    updateQuality {
-                        it.copy(
-                            sha256Verified = allOk,
-                            sha256Note = if (allOk && report != null) "启动时后台复核：${report.files.size} 个文件全部匹配清单 SHA-256。" else "启动复核发现文件不完整，请点击“校验 SHA-256”或重新下载。",
-                        )
-                    }
-                }
-            }
-        }
-    }
 
     private fun defaultReferenceWavFile(): File = File(workDir, "default_voice_reference.wav")
 
@@ -547,20 +604,29 @@ class Audio8Controller(
         )
     }
 
+    private val storageRefreshInFlight = AtomicBoolean(false)
+
     private fun refreshStorageUsage() {
+        // Many state transitions request a refresh; coalesce overlapping directory walks so boot and
+        // rapid UI updates never queue several scans of the model/voice folders at once.
+        if (!storageRefreshInFlight.compareAndSet(false, true)) return
         ioScope.launch {
-            val modelsBytes = dirSize(lightModelDir) + dirSize(qualityModelDir)
-            val voicesBytes = dirSize(File(baseDir, "voices"))
-            val historyBytes = runCatching { historyStore.totalBytes() }.getOrDefault(0L)
-            val cacheBytes = dirSize(File(appContext.cacheDir, "audio8-share")) + dirSize(outputDir)
-            _state.update { st ->
-                st.copy(storageUsage = com.audio8.tts.ui.StorageUsage(
-                    modelsBytes = modelsBytes,
-                    voicesBytes = voicesBytes,
-                    historyBytes = historyBytes,
-                    cacheBytes = cacheBytes,
-                    totalBytes = modelsBytes + voicesBytes + historyBytes + cacheBytes,
-                ))
+            try {
+                val modelsBytes = dirSize(lightModelDir) + dirSize(qualityModelDir)
+                val voicesBytes = dirSize(File(baseDir, "voices"))
+                val historyBytes = runCatching { historyStore.totalBytes() }.getOrDefault(0L)
+                val cacheBytes = dirSize(File(appContext.cacheDir, "audio8-share")) + dirSize(outputDir)
+                _state.update { st ->
+                    st.copy(storageUsage = com.audio8.tts.ui.StorageUsage(
+                        modelsBytes = modelsBytes,
+                        voicesBytes = voicesBytes,
+                        historyBytes = historyBytes,
+                        cacheBytes = cacheBytes,
+                        totalBytes = modelsBytes + voicesBytes + historyBytes + cacheBytes,
+                    ))
+                }
+            } finally {
+                storageRefreshInFlight.set(false)
             }
         }
     }
@@ -657,6 +723,7 @@ class Audio8Controller(
 
         if (p.status == DownloadStatus.Completed) {
             runCatching { File(lightModelDir, ".install-complete").writeText("ok") }
+            persistInstallFlag(isLight = true, installed = true)
             ensureDefaultVoiceProfile()
             _state.update { st -> st.copy(recommendation = lastHardware?.let { computeRecommendation(it, st) } ?: st.recommendation) }
             refreshStorageUsage()
@@ -806,6 +873,7 @@ class Audio8Controller(
 
         if (p.status == DownloadStatus.Completed) {
             runCatching { File(qualityModelDir, ".install-complete").writeText("ok") }
+            persistInstallFlag(isLight = false, installed = true)
             _state.update { st -> st.copy(recommendation = lastHardware?.let { computeRecommendation(it, st) } ?: st.recommendation) }
             refreshStorageUsage()
             postMessage(UiMessageKind.SUCCESS, "0.6B 模型已下载并通过 SHA-256 校验，可在模型页切换使用。", "切换模型", UiMessageAction.NONE)
@@ -864,6 +932,7 @@ class Audio8Controller(
             threads = s.threads.coerceIn(1, 8),
             backend = backend,
             quantization = AppSettingsCodec.quantizationWire(s.quantization).let { if (it == "auto") s.quantization.name.lowercase().let { q -> if (q == "auto") "auto" else q } else it },
+            cacheDir = engineCacheDir.toPath(),
         )
     }
 
@@ -892,6 +961,22 @@ class Audio8Controller(
         }
     }
 
+    /**
+     * Precomputes the currently selected voice's target-independent prefix state on the inference
+     * thread right after an engine becomes ready, so the first synthesis (and every later launch via
+     * the persisted prefix cache) only runs the target-text suffix.
+     */
+    private fun schedulePrefixWarm(eng: Audio8TtsEngine, model: Audio8ModelId) {
+        val voice = _state.value.selectedVoice?.takeIf { it.compatibleModel == model } ?: return
+        inferenceExecutor.execute {
+            if (synthesisRunning.get()) return@execute
+            runCatching {
+                val ref = resolveVoiceReference(voice).first
+                eng.warmPrefix(ref)
+            }
+        }
+    }
+
     /** Loads (or hot-switches to) the engine for [model] on the inference thread. Suspends until done. */
     private suspend fun loadEngine(model: Audio8ModelId, reason: LoadReason): Result<Audio8TtsEngine> {
         val s = _state.value.settings
@@ -910,12 +995,14 @@ class Audio8Controller(
         // (selectModelInternal / reloadEngineInternal / boot), and creating an ONNX Runtime session
         // for 0.6B takes several seconds. Blocking the main thread would freeze the UI and trigger
         // an ANR ("Input dispatching timed out"), so wait on Dispatchers.IO instead.
+        val loadStartNs = System.nanoTime()
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 inferenceExecutor.submit<Audio8TtsEngine> { createOrSwitchEngine(model, cfg) }.get()
             }
         }
         result.onSuccess { eng ->
+            Log.i(TAG, "Engine ${model.shortName} ready in ${(System.nanoTime() - loadStartNs) / 1_000_000} ms (reason=$reason, threads=${cfg.threads}, backend=${cfg.backend.id})")
             synchronized(engineLock) {
                 engine = eng; engineModel = model; engineConfig = cfg
             }
@@ -932,6 +1019,7 @@ class Audio8Controller(
                 )
             }
             refreshStorageUsage()
+            schedulePrefixWarm(eng, model)
         }.onFailure { e ->
             if (e is kotlinx.coroutines.CancellationException) throw e
             val msg = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
@@ -2247,11 +2335,13 @@ class Audio8Controller(
                     if (r.ok) {
                         lightReportVerified = true
                         File(lightModelDir, ".install-complete").writeText("ok")
+                        persistInstallFlag(isLight = true, installed = true)
                         updateLight { it.copy(status = LightModelStatus.READY, sha256Verified = true, sha256Note = "已逐一校验 ${r.files.size} 个文件（${fmtBytes(r.verifiedBytes)}），大小与 SHA-256 全部匹配模型清单。", error = null) }
                         postMessage(UiMessageKind.SUCCESS, "0.1B 全部 ${r.files.size} 个文件通过 SHA-256 校验。")
                     } else {
                         lightReportVerified = false
                         runCatching { File(lightModelDir, ".install-complete").delete() }
+                        persistInstallFlag(isLight = true, installed = false)
                         updateLight { it.copy(status = LightModelStatus.NOT_DOWNLOADED, sha256Verified = false, error = "校验未通过：${r.badFiles.size} 个文件缺失或摘要不匹配（${r.badFiles.joinToString("、") { it.path + "：" + (it.message ?: it.status.name) }}）。请重新下载。") }
                         postMessage(UiMessageKind.ERROR, "0.1B 校验未通过，有 ${r.badFiles.size} 个文件需重新下载。")
                     }
@@ -2288,11 +2378,13 @@ class Audio8Controller(
                     if (r.ok) {
                         qualityReportVerified = true
                         File(qualityModelDir, ".install-complete").writeText("ok")
+                        persistInstallFlag(isLight = false, installed = true)
                         updateQuality { it.copy(status = QualityModelStatus.INSTALLED, sha256Verified = true, sha256Note = "已逐一校验 ${r.files.size} 个文件（${fmtBytes(r.verifiedBytes)}），大小与 SHA-256 全部匹配模型清单。", error = null) }
                         postMessage(UiMessageKind.SUCCESS, "0.6B 全部 ${r.files.size} 个文件通过 SHA-256 校验。")
                     } else {
                         qualityReportVerified = false
                         runCatching { File(qualityModelDir, ".install-complete").delete() }
+                        persistInstallFlag(isLight = false, installed = false)
                         updateQuality { it.copy(status = QualityModelStatus.NOT_DOWNLOADED, sha256Verified = false, error = "校验未通过：${r.badFiles.size} 个文件缺失或摘要不匹配（${r.badFiles.joinToString("、") { it.path + "：" + (it.message ?: it.status.name) }}）。请重新下载。") }
                         postMessage(UiMessageKind.ERROR, "0.6B 校验未通过，有 ${r.badFiles.size} 个文件需重新下载。")
                     }
@@ -2452,8 +2544,12 @@ class Audio8Controller(
     }
 
     companion object {
+        private const val TAG = "Audio8App"
         private const val LIGHT_PACKAGE_ID = "0.1B"
         private const val QUALITY_PACKAGE_ID = "0.6B"
+        /** Delay before the boot-time full SHA-256 re-verification starts (keeps startup/first synthesis uncontended). */
+        private const val BACKGROUND_VERIFY_DELAY_MS = 12_000L
+        private const val BACKGROUND_VERIFY_MAX_WAIT_MS = 120_000L
         private const val FINGERPRINT_01B = "audio8-tts-preview-0.1b-int8-v1"
         private const val FINGERPRINT_06B = "62dcff0adf6c2535b3260467a7c1d482b556da57266c96a444518b76e140d2c3"
         private const val MAX_HISTORY = 200

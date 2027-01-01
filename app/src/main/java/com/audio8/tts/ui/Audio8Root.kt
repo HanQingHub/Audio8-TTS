@@ -112,7 +112,10 @@ fun Audio8Root(
         val animationsEnabled = LocalAnimationsEnabled.current
 
         Box(modifier.fillMaxSize().background(c.bg)) {
-            if (!state.privacyAccepted) {
+            if (state.booting) {
+                // Persisted state (voices, history, model checks) is still loading off the main
+                // thread; render only the themed background so startup never flashes empty content.
+            } else if (!state.privacyAccepted) {
                 PrivacyGate(onAccept = actions.onAcceptPrivacy, modifier = Modifier.fillMaxSize())
             } else {
                 MainAppShell(

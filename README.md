@@ -2,12 +2,20 @@
 
 基于 **ONNX Runtime** 的真实端侧语音合成应用：**Audio8 TTS Preview 0.1B（INT8）** 与 **Audio8 TTS Preview 0.6B（INT4）** 均按需在线下载（分卷、断点续传、仅 Wi-Fi、空间检查、SHA-256、多源回退），APK 不内置模型权重。两款模型均通过同一套 Kotlin 推理引擎在本机完成文本 → codec tokens → 44.1 kHz 波形的全部计算，不上传文本与声音。
 
-- 应用名 / 包名：声息 Audio8 / `com.audio8.tts`，版本 `1.2.1 (4)`
-- 安装包：`dist/Audio8-TTS-1.2.1-release-debugsigned.apk`（73,860,417 字节，`minifyEnabled=false`，**使用 debug 签名**，正式上架前需换发布签名）
-- SHA-256：`56a077bc8184f0cfff8900bf7bfde008488815a228cd593b5e26ee0b4b560618`（1.2.1：全站字号/字重/控件尺寸/圆角/间距统一到 6 档字号与统一 token，修复设置页分段控件挤掉标签；保留 1.2.0 极简胶囊动效与 1.1.0 音频/引擎修复）
+- 应用名 / 包名：声息 Audio8 / `com.audio8.tts`，版本 `1.2.2 (5)`
+- 安装包：`dist/Audio8-TTS-1.2.2-release-debugsigned.apk`（63,836,486 字节，`minifyEnabled=true` + `isShrinkResources=true`，**使用 debug 签名**，正式上架前需换发布签名）
+- SHA-256：`4f2cbb89735c9f8fd7fce0955211e6346e6ff1f66a357bd91cd82af16b6f9a1e`（1.2.2：推理引擎与启动路径深度性能优化，主线程初始化 6.4×、0.1B 引擎冷加载 4.2–5.1×、分词器加载 8–17×、0.1B 新进程首次合成 9.1–9.8×；输出逐位等价；R8 裁剪后 APK 缩小 13.6%）
 - 支持 ABI：`arm64-v8a`、`x86_64`；`minSdk 26`（Android 8.0），`targetSdk 34`，`compileSdk 36`
 
-> **1.2.1 更新摘要（本轮最新，全部构建与 245 项单测通过）**
+> **1.2.2 更新摘要（本轮最新，全部构建与 245 项单测通过）**
+> - **引擎会话加载提速**：slow / fast / decoder 三个 ONNX 会话并行初始化，decoder 懒加载并与 prefill/生成重叠；全图优化结果持久化到模型目录旁的 `<model>.<sig>.opt.onnx`（签名含 ORT 版本、后端与模型文件版本），下次启动跳过数秒图优化，损坏自动回退重建。0.1B 引擎冷加载 13,776 ms → 1,036–1,083 ms，0.6B 10,310 ms → 1,871–1,962 ms（详见 3.4）。
+> - **前缀状态与分词器缓存**：0.1B / 0.6B 的目标文本无关参考音色前缀状态（KV / Mamba 缓存）持久化到 `files/audio8/engine-cache/prefix/`（CRC32 校验、原子改名、LRU 上限）；`tokenizer.json` 编译结果缓存到 `engine-cache/tokenizer.<tag>.bin`，分词器加载 486–521 ms → 26–38 ms。新进程首次合成 0.1B 10,959 ms → 1,120–1,204 ms，0.6B 1,695 ms → 720–865 ms。
+> - **流式解码流水线与热路径**：流式 chunk 解码在独立 FIFO 工作线程与生成并行；批量 direct buffer 拷贝、预计算输出名、双 feed map、nucleus 采样快路径。输出 codes/audio 与优化前逐项 golden 哈希一致，采样逻辑与官方流式窗口语义未改动。
+> - **主线程启动去阻塞**：`Application.onCreate` 只构造 controller 并投递 IO 协程；模型目录解析、SharedPreferences 首次读盘、历史/音色扫描、安装检查、更新自检全部移出主线程并并行；启动 SHA-256 全量复核延后 12 s 且避开合成/加载；`Audio8Application ready` 128.5 ms → 20 ms（6.4×）。
+> - **R8 发布构建**：开启代码压缩与资源裁剪，`classes.dex` 32.3 MB → 2.99 MB，APK 73.86 MB → 63.84 MB；模拟器实测冷启动、引擎加载、前缀与分词器缓存落盘、UI 渲染全部正常。
+> - **测试**：`:engine:test :core:test :app:testDebugUnitTest` 共 245 项通过、0 失败（另 2 项按条件跳过：既有 `NumpyNpyTest` 1 项与手动基准 `EnginePerformanceBenchmarkTest` 1 项）；新增 `TtsSamplingEquivalenceTest` 300 组随机分布逐位等价测试。
+
+> **1.2.1 更新摘要（历史版本）**
 > - **字体与字号阶梯统一**：`Type.kt` 重写为严格 6 档字号（12 / 14 / 16 / 20 / 28 / 36 sp）与 3 档字重（Normal / Medium / SemiBold），字距全部归零；清除 24 处 `.copy(fontSize = …)` 就地覆盖与 `buttonStrong`/`editorBody`/`display` 旧样式。无衬线体只用于界面文案，等宽 tabular 数字只用于时间、数值与参数读数。
 > - **控件尺寸 token 化**：主/次按钮统一 52dp 高；图标按钮只有 44dp（20dp 图标）与 36dp（16dp 图标）两档；分段控件内高 36 / 44dp；列表行 72dp、设置行 56dp、sheet 行 64dp；顶栏与底栏 56dp；对话框/Sheet 圆角 32dp；页边距 20dp；圆角只有 16 / 24 / 28 / 32 四档，间距只有 4 / 8 / 12 / 16 / 24 五档（`Dimens.kt` 新增 `spaceXS…XL`、`radiusSmall/Control/Card/Sheet`、`touchMin`、`buttonHeight`、`controlCompact`、`rowHeight`、`listRowHeight`、`sheetRowHeight`、`iconButton`、`icon` 等 token）。
 > - **布局修复**：设置页「外观」「更新策略」两行的分段控件此前 `fillMaxWidth` 占满整行并挤掉左侧标签，现统一为「标签在上、全宽分段控件在下」，与高级参数页 `ParamSegmentRow` 一致。
@@ -37,7 +45,7 @@
 
 ```bash
 # 1) 安装（任选其一）
-adb install -r dist/Audio8-TTS-1.2.1-release-debugsigned.apk
+adb install -r dist/Audio8-TTS-1.2.2-release-debugsigned.apk
 
 # 2) 从源码构建（Windows / Linux / macOS 通用）
 ./gradlew :app:assembleDebug          # 产物 app/build/outputs/apk/debug/app-debug.apk
@@ -109,6 +117,60 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 - **流式后处理**：流式实时播放按 44.1 kHz 打开 `AudioTrack`（`PlaybackPolicy.streamTrackRate` 恒为 44100），非「自然」音色时对每个 chunk 分块 EQ（`ToneEqualizer.processInto`，状态跨块保持）并过软膝限幅（knee 0.88 / span 0.09），「自然」且未超阈时零拷贝直通；波形振幅仍取原始样本。
 - **整段后处理**：`AudioEffects.process` 顺序 pitch → speed → 音色 EQ → 首尾淡化（3 ms / 14 ms）→ 峰值归一（−1.5 dBFS）或软限幅，再重采样到导出采样率。
 - **播放器**：200 ms 预缓冲后起播；生产者断流时暂停等待避免 underrun 爆点；`ERROR_DEAD_OBJECT / ERROR_INVALID_OPERATION / IllegalStateException` 触发重建 `AudioTrack` 并从断点续播（最多 2 次）；采样率回退 48000/44100。
+
+### 3.4 性能优化：推理引擎与应用启动（本轮）
+
+目标：在**不改变模型采样/解码数学逻辑与输出**（逐 token / 逐样本等价）的前提下，优化引擎加载、首次合成、流式合成与冷启动。
+
+**引擎侧（`engine/`）**
+- **会话并行初始化 + 解码器懒加载**：slow / fast / decoder 三个 `OrtSession` 并发创建；引擎就绪（`loadMs`）只等待生成必需的 slow+fast，decoder 在后台线程继续加载并与 prefill/生成重叠（首次真正解码前 `awaitDecoder()`）；构造失败 / `close()` 时由 watcher 线程回收迟到的 decoder 会话，避免泄漏或重复关闭。
+- **图优化结果持久化**：`openOrtSession(optimizedCache=true)`（slow/fast 启用，decoder 不启用）把 ORT 全图优化后的模型写到模型目录旁的 `<model>.<sig>.opt.onnx`，`<sig>` 由 ORT 版本、后端、优化级别与源模型/`.data` 的大小与 mtime 计算；下次冷启动直接加载优化图，跳过耗时数秒的图优化；缓存损坏会自动删除并回退到源模型重建。0.1B slow 缓存 8.1 MB、fast 0.38 MB；0.6B slow 28.9 MB、fast 1.7 MB。
+- **前缀状态持久化（0.1B 与 0.6B）**：与目标文本无关的参考音色前缀（参考文本 + 参考 codec codes 帧 + 模板 token）对应的 KV / Mamba 状态（0.1B 55.4 MB，0.6B 25.2 MB）持久化到 `files/audio8/engine-cache/prefix/prefix_<model>_<sha256>.bin`（magic/版本/position/各缓冲大小/CRC32 校验，临时文件原子改名；LRU 上限：0.1B 2 份、0.6B 4 份，单模型 ≤ 160 MB）。重启后首次合成直接命中磁盘前缀，只对目标文本后缀做 prefill。0.6B 新增 `prepare06Prefix` + `prefill06Range`：支持从任意 `input_pos` 携带已填 KV cache 续算，输出与原「整段 prefill」逐字节一致（见下 golden 哈希）。
+- **编译分词器缓存**：5.8 MB 的 `tokenizer.json`（约 15 万条 merges）首次解析后，将合并表、merged id、字符表、added-token 前缀树写入 `engine-cache/tokenizer.<tag>.bin`（按 tokenizer 文件大小+mtime 命名，失效自动重建）。
+- **流式解码流水线**：流式模式下每个 chunk 窗口交给独立解码线程（单线程 FIFO、按提交顺序回调），生成线程继续跑 slow/fast；取消 / 异常时置中止标志、停止派发并等待在途窗口结束（避免 decoder 会话在关闭后仍被使用）。输出 chunk 内容、顺序、最终音频与非流式等价结果与同步路径完全一致。
+- **热路径微优化**：`RealBuf.zero` 用 64 KB 块批量拷贝替代逐元素写；`copySegmentsFromTensor` 由逐元素 JNI get/put 改为 direct buffer 整段 `put`；各 ctx 预计算输出名（`key_delta_i` 等）并复用 true/false 两份 feed map；`Result` 取值去掉每步 lambda 分配；`TtsSampling.sample` 只在 nucleus 前缀上计算 softmax 与 score（仍对全部候选各消耗一次 RNG，数值与原实现逐位一致）。
+- **前缀预热接口**：`Audio8TtsEngine.warmPrefix(voice)` 在引擎就绪后由控制器提交到推理线程，计算当前音色前缀并落盘；若用户已发起合成则跳过，避免与首次合成争抢。
+
+**启动侧（`app/`）**
+- `Audio8Application.onCreate` 只负责构造 controller 并投递 IO 协程；`ModelCatalog` 解析改为 controller 内惰性（在 IO 线程首次访问时解析），SharedPreferences 首次读盘、历史/音色扫描、模型文件检查、更新自检全部移出主线程并并行执行。
+- 新增 `Audio8UiState.booting`：首帧只绘制主题背景，后台一次性恢复并发布完整状态（主题/隐私/设置/音色/历史/模型状态），无空列表闪烁；恢复通常在第一帧渲染前完成，用户不会看到中间态。
+- 安装状态（0.1B/0.6B 是否安装）缓存到 SharedPreferences（下载完成、手动校验、启动检查时维护），首帧不再逐个 stat 模型文件；后台真实磁盘检查会纠正陈旧标记。
+- 启动时对 1–2 GB 模型文件的 SHA-256 全量复核改为延迟 12 s 且避开合成/引擎加载（`scheduleBackgroundVerify`），不再与首帧、会话初始化、首次合成争抢闪存与 CPU。
+- `refreshStorageUsage` 合并并发目录扫描；`UpdateManager.onAppStarted` 把目录清理与待安装 APK 校验放到 `Dispatchers.IO`。
+- Release 开启 R8（`isMinifyEnabled = true` + `isShrinkResources = true`，保留 `ai.onnxruntime.**` 与 `com.audio8.tts.engine.**`）：`classes.dex` 32.3 MB → 2.99 MB，APK 73.86 MB → 63.84 MB。
+
+**实测数据 1：引擎（同一台 Windows 桌面机 JVM，真实权重，4 threads；`EnginePerformanceBenchmarkTest`，`AUDIO8_BENCH=true`，独立冷 JVM 进程）**
+
+| 指标 | 优化前（v1.2.1 基线，冷 JVM） | 优化后（本轮，冷 JVM + 热缓存目录） | 提升 |
+|---|---|---|---|
+| 0.1B 引擎加载 `loadMs`（含 tokenizer/manifest/会话） | 13,776 ms | 1,036–1,083 ms | **12.7–13.3×** |
+| 0.6B 引擎加载 `loadMs` | 10,310 ms | 1,871–1,962 ms | **5.3–5.5×** |
+| 等价对照：原始会话顺序创建（无缓存）+ tokenizer JSON | 0.1B 4,506–5,280 ms / 0.6B 4,118–4,827 ms | 0.1B 1,036–1,083 ms / 0.6B 1,871–1,962 ms（并行+图缓存+懒 decoder+分词器缓存） | 0.1B 4.2–5.1× / 0.6B 2.1–2.6× |
+| 分词器加载（`tokenizer.json` → 编译缓存） | 0.1B 521 ms / 0.6B 274–335 ms | 0.1B 26–38 ms / 0.6B 20–45 ms | **13.7× / 8–17×** |
+| 0.1B 首次合成（新进程、无前缀缓存，冷 JVM） | prefill 9,367 / gen 984 / decode 581 / 总计 10,959 ms | prefill 4,347 / gen 464 / decode 376 / 总计 5,204 ms | 2.1×（prefill 2.15×） |
+| 0.1B 新进程首次合成（前缀磁盘命中，正常 App 流程） | 同上 10,959 ms | prefill 300–342 / gen 460–469 / decode 376–378 / 总计 1,120–1,204 ms | **9.1–9.8×**（prefill 27–31×） |
+| 0.6B 首次合成（同进程新前缀，冷 JVM） | prefill 521 / gen 659 / decode 494 / 总计 1,695 ms | prefill 329 / gen 406 / decode 328 / 总计 1,079 ms | 1.6× |
+| 0.6B 新进程首次合成（前缀磁盘命中） | 1,695 ms | prefill 62–79 / gen 395–406 / decode 328–386 / 总计 720–865 ms | **2.0–2.4×** |
+| 0.1B 流式 8 帧 chunk=4（引擎已热） | 2,340–2,503 ms | 1,350–1,477 ms（gen 413 被 decode 887–1008 覆盖） | 1.6–1.8× |
+| 0.6B 流式 8 帧 chunk=4（引擎已热） | 2,078 ms | 1,152–1,241 ms（gen 385 被 decode 941–1,038 覆盖） | 1.7–1.8× |
+| 0.6B 非流式换文本（前缀命中） | 1,451 ms | 549–600 ms | 2.4–2.6× |
+
+**输出等价性（优化前后 codes 与 audio 的 SHA-256 前 16 位逐项一致）**：0.1B A 非流式 `480303101fd7f06c / 603e660530eeb5e2`、B 非流式 `b79720b40e525fec / 1971fc27021c4c4d`、A 流式 `21e6aafef36a2ef5`；0.6B A 非流式 `0ec2e1692b11fe20 / fd45d093fd1e9e2a`、B 非流式 `423fdda255a41d5d / c4e4d1ddd0adc1ef`、A 流式 `8e3df880d1af8ed2`。单测新增 `TtsSamplingEquivalenceTest`（300 组随机分布 × 两种采样风格，与旧实现逐位一致）；`OnnxEngineRealModelTest`、`TokenizerParityTest` 全部通过。
+
+**实测数据 2：应用启动（x86_64 Android 14 软件模拟器，同一轮交替安装基线包 / 优化包，各 4 次冷启动）**
+
+| 指标 | v1.2.1 基线包 | 本轮优化包 | 提升 |
+|---|---|---|---|
+| `Audio8Application ready`（主线程完成初始化日志） | 100 / 124 / 133 / 175 ms（中位 128.5 ms） | 11 / 18 / 22 / 27 ms（中位 20 ms） | **6.4×（+540%）** |
+| `Audio8Bootstrap`（后台恢复，全部在 IO 线程） | 同步阻塞主线程（含在上项内） | 63 / 69 / 98 / 118 ms（中位 83.5 ms） | — |
+| `am start -W TotalTime`（进程启动 → 首帧，含软件渲染的 Compose 首帧） | 1,941 / 2,014 / 2,116 / 2,274 ms（中位 2,065 ms） | 1,271 / 1,284 / 1,287 / 1,304 ms（中位 1,285.5 ms） | 1.61× |
+| 0.6B 引擎就绪（模拟器，缓存热态） | 无缓存，每轮走完整图优化（新包首轮建缓存对照 19.4 s） | 5.8–9.0 s（日志：`Engine 0.6B ready`） | 约 2–3×（JVM 顺序初始化 4.18–4.49 s → 1.92–1.96 s 的同源对照） |
+| APK / `classes.dex` 大小 | 73.86 MB / 32.3 MB | 63.84 MB / 2.99 MB | −13.6% / −90.7% |
+
+正式发布产物（v1.2.2）：`dist/Audio8-TTS-1.2.2-release-debugsigned.apk`（63,836,486 字节，SHA-256 `4f2cbb89735c9f8fd7fce0955211e6346e6ff1f66a357bd91cd82af16b6f9a1e`，debug 签名）。模拟器实测：安装后首启、冷启动、0.6B 引擎加载、0.6B 前缀缓存落盘（25.2 MB）、分词器缓存（2.5 MB）、图优化缓存（28.9 MB + 1.7 MB）与全部 UI 页面渲染正常；JVM 真实权重单测 4 项、分词器 8 项、全量 245 项单测通过。
+
+**缓存位置与体量说明**：`files/audio8/engine-cache/{tokenizer.*.bin, prefix/*.bin}`（约 2.5 MB + 每音色 55 MB/25 MB，LRU 上限分别为 2/4 份）；模型目录内 `<model>.<sig>.opt.onnx`（0.1B 约 8.5 MB、0.6B 约 30.6 MB）。均为可丢弃缓存：删除后下次启动自动重建，不参与模型 SHA-256 校验；卸载或清除应用数据即全部清除。
+
 
 ## 4. 高级面板（17 项参数）
 
@@ -188,17 +250,18 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 
 ## 8. 验收与未验证边界
 
-### 8.1 构建与测试（1.2.1 最终源码，全部通过）
+### 8.1 构建与测试（1.2.2 最终源码，全部通过）
 
 | 项目 | 结果 |
 |---|---|
-| `:engine:test :core:test :app:testDebugUnitTest` | **245 tests，0 failures，0 errors，1 skipped**（分模块：engine 16 / core 177 / app 52；跳过项为依赖本机特定条件的 `NumpyNpyTest` 1 项） |
-| `:app:assembleRelease` | BUILD SUCCESSFUL（`app/build/outputs/apk/release/app-release.apk`，versionCode=4 / versionName=1.2.1；已复制到 `dist/Audio8-TTS-1.2.1-release-debugsigned.apk`，73,860,417 字节，SHA-256 `56a077bc8184f0cfff8900bf7bfde008488815a228cd593b5e26ee0b4b560618`） |
+| `:engine:test :core:test :app:testDebugUnitTest` | **247 tests，0 failures，0 errors，2 skipped**（分模块：engine 18 / core 177 / app 52；245 项通过；跳过项为依赖本机特定条件的 `NumpyNpyTest` 1 项与手动基准 `EnginePerformanceBenchmarkTest` 1 项） |
+| `:app:assembleRelease` | BUILD SUCCESSFUL（`app/build/outputs/apk/release/app-release.apk`，versionCode=5 / versionName=1.2.2；已复制到 `dist/Audio8-TTS-1.2.2-release-debugsigned.apk`，63,836,486 字节，SHA-256 `4f2cbb89735c9f8fd7fce0955211e6346e6ff1f66a357bd91cd82af16b6f9a1e`） |
+| v1.2.2 发布包模拟器验收 | 覆盖安装后冷启动、0.6B 引擎加载（5.8–9.0 s）、25.2 MB 前缀缓存/2.5 MB 分词器缓存/30.6 MB 优化图缓存落盘、UI 渲染正常，`Audio8Application ready` 中位 20 ms（v1.2.1 中位 128.5 ms） |
 | `adb install -r dist/Audio8-TTS-1.2.1-release-debugsigned.apk`（v1.2.0 覆盖包）→ 应用内自动更新 | Success（模拟器 emulator-5554：先装 v1.2.0 (3) 覆盖包，v1.2.1 发布后应用内检查更新 → 下载 → SHA-256 校验 → 系统安装器升级到 versionCode=4 / versionName=1.2.1，见 8.3） |
 | release 包实机 UI 走查与截图 | 全部页面冷启动与切页正常：深色/浅色合成完成态、播放中扫亮与 seek 定位、声音面板、音色库、历史、模型管理、存储、高级参数与动效弹窗（`screenshots/v1.2/` 12 张实拍图） |
 | 首尾空格合成文本回归验证 | 输入以空格结尾的文本合成完成后，中央大圆钮正确保持「播放」态（修复 `trim` 比较导致的按钮错态）；修改文本后右侧「重新合成」圆钮出现小圆点提示 |
 
-测试类明细（1.2.0，由当前 `test-results` XML 直接统计）：NumpyNpyTest 4（1 skipped）、OnnxEngineRealModelTest 4、TokenizerParityTest 8、AudioEffectsTest 9、ReferenceAudioTest 7、ResamplerTest 9、TonePresetTest 9、VoiceStoreTest 14、WavCodecTest 18、ModelDownloadManagerTest 47、HardwareRecommendationTest 20、HardwareSnapshotAndBenchmarkTest 7、PendingUpdateStoreTest 2、UpdateCheckerTest 5、UpdateDownloaderTest 12、UpdateReleaseParserTest 7、UpdateStartupTest 4、UpdateVersionTest 7、AudioPipelineScenarioTest 13、PlaybackPolicyTest 3、AppSettingsCodecTest 32、ToneCurveResponseTest 4。
+测试类明细（1.2.2，由当前 `test-results` XML 直接统计）：NumpyNpyTest 4（1 skipped）、OnnxEngineRealModelTest 4、TokenizerParityTest 8、TtsSamplingEquivalenceTest 1、EnginePerformanceBenchmarkTest 1（手动基准，默认 skipped）、AudioEffectsTest 9、ReferenceAudioTest 7、ResamplerTest 9、TonePresetTest 9、VoiceStoreTest 14、WavCodecTest 18、ModelDownloadManagerTest 47、HardwareRecommendationTest 20、HardwareSnapshotAndBenchmarkTest 7、PendingUpdateStoreTest 2、UpdateCheckerTest 5、UpdateDownloaderTest 12、UpdateReleaseParserTest 7、UpdateStartupTest 4、UpdateVersionTest 7、AudioPipelineScenarioTest 13、PlaybackPolicyTest 3、AppSettingsCodecTest 32、ToneCurveResponseTest 4。
 其中 1.2.0 新增 `PlaybackPolicyTest`（`streamTrackRate` 恒 44100、`streamDurationMs` 计算、`seekWindow` 切片起点/总长/非有限值与越界钳制且不修改原数组）与 `ToneCurveResponseTest`（`TonePreset.NATURAL` 全频段 ≈0 dB，`WARM`/`DEEP` 低频增益高于高频，`BRIGHT`/`CLEAR` 高频增益高于次低频，16k/24k/44.1k/48k 四种采样率下频响曲线有限且在 ±30 dB 内）。
 
 `AudioPipelineScenarioTest` 覆盖矩阵：6 种手机采集采样率（16k / 24k / 32k / 44.1k / 48k / 96k）的语音→裁剪→清洗→WAV 往返（峰值 ≤ −3 dBFS、零削波、边缘归零、判读 GOOD）；过载+直流+50 Hz 干扰的录音被判读 CLIPPED 并清洗为无削波、去直流、幂等；低电平录音判读 LOW 并提升到 −3 dBFS，底噪不被放大；静音判读 SILENT、过短录音低于 0.5 s 契约；7 种导入采样率统一为 44.1 kHz 且时长/峰值正确；4 种导出采样率 × 5 种音色的时长、峰值 ≤ 1、零削波与 PCM16 往返；30 s 长录音、45 s 导入被截到 30 s；12 次连续生成（音色 × 语速 × 音高 × 采样率交叉）全部有限、无削波、时长符合预期，重复两遍逐样本一致；流式分块 EQ 与离线 EQ 在未触限幅区等价（误差 < 1e-4）、限幅上界 ≤ knee+span；`PlaybackPolicy.streamTrackRate` 恒 44100（与 `OnnxTtsEngine.SAMPLE_RATE` 一致）、`streamDurationMs(44100) == 1000`；PCM16 负样本往返保留符号（防回归）；耳机/扬声器路径按 WAV 头采样率解码。
@@ -258,6 +321,15 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 | 深色/浅色模式、无障碍 | 深色与浅色截图已分别在 1.2.0 / 1.2.1 release 包实拍（`screenshots/v1.2/`、`screenshots/v1.2.1/`）；图标与图形按钮均带中文 `contentDescription` 语义标签；未做 TalkBack 逐屏实机走查 |
 | 应用内自动更新（检查→下载→校验→安装） | v1.2.1 release 包在模拟器上以真实 GitHub 通道端到端实测通过（v1.2.0 → v1.2.1 升级成功，见 8.3）；「自动」策略与「取消下载」即时中断在 1.1.0 验证，本轮未重复点测 |
 | 0.6B 包 SHA-256 | 模拟器经 ModelScope 全量下载后，下载器逐文件校验大小与 SHA-256 全部通过（清单 1,015,299,481 字节） |
+
+### 8.5 本轮性能优化的验证边界
+
+- 引擎数据来自桌面 JVM 真实权重基准（`EnginePerformanceBenchmarkTest`，无模拟器并发负载）与单测；未在 arm64 真机上测量绝对耗时，真机数字会因内存带宽 / 大小核调度而不同，但优化机制（并行初始化、图缓存、前缀缓存、分词器缓存、流式流水线、批量缓冲拷贝）与平台无关。
+- 模拟器 A/B 数据为同一台软件模拟器上交替 `adb install -r` 的 4 轮冷启动中位数；`TotalTime` 中系统进程启动与软件渲染 Compose 首帧占主要部分，不可线性外推到真机；`Audio8Application ready` 反映的是应用自身主线程初始化开销。
+- 引擎/分词器/前缀缓存均为可重建缓存文件，不改变官方模型包内容与 SHA-256；首次安装后首轮仍会生成优化图缓存（0.6B 模拟器约 19 s），之后每轮冷启动走缓存热路径。v1.2.2 已发布 GitHub Release `v1.2.2`（APK 资产 `Audio8-TTS-1.2.2-release-debugsigned.apk`）；1.2.2 覆盖安装与自动更新链路未重复端到端点测（版本比较/解析逻辑未改动，1.2.0 → 1.2.1 的实测见 8.3）。
+- R8 混淆/裁剪后的 release 包已在模拟器验证 UI 渲染、历史/音色反序列化、引擎加载与前缀落盘；未在真机验证自动更新下载/安装等低频路径（逻辑与规则未改动）。
+- 原始模型采样/解码数学与官方流式窗口语义未改动；优化前后 golden 哈希一致。`0.1B` 在默认音色下首次启动会在后台预热前缀（约 1 次前缀 prefill 的计算量），后续进程直接命中磁盘缓存。
+
 
 ## 9. 关键截图
 

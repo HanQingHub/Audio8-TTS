@@ -123,9 +123,28 @@ class BpeTokenizer private constructor(
         /**
          * 读取 HuggingFace `tokenizer.json`。只解析字节级 BPE 实际需要的字段；
          * 对模型文件里出现、但本实现未覆盖的配置直接报错，避免静默给出不同结果。
+         *
+         * When [cacheDir] is provided, the compiled tables (merge ranks, merged ids, added-token trie
+         * and byte symbol ids) are persisted in a compact binary cache keyed by the tokenizer file's
+         * size+mtime, so later cold starts skip JSON parsing and merge-table compilation.
          */
         @JvmStatic
-        fun fromFile(path: Path): BpeTokenizer {
+        fun fromFile(path: Path, cacheDir: Path? = null): BpeTokenizer {
+            val cacheFile: Path? = cacheDir?.let { dir ->
+                try {
+                    val sig = "${Files.size(path)}:${Files.getLastModifiedTime(path).toMillis()}:1"
+                    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(sig.toByteArray(Charsets.UTF_8))
+                    val tag = digest.take(6).joinToString("") { "%02x".format(it) }
+                    dir.resolve("tokenizer.$tag.bin")
+                } catch (_: Exception) { null }
+            }
+            if (cacheFile != null && Files.isRegularFile(cacheFile)) {
+                try {
+                    return loadCompiled(cacheFile)
+                } catch (_: Exception) {
+                    runCatching { Files.deleteIfExists(cacheFile) }
+                }
+            }
             // Android API 26..33 do not expose java.nio.file.Files.readString; read the bytes directly.
             val jsonText = String(Files.readAllBytes(path), Charsets.UTF_8)
             val dto = JSON.decodeFromString<TokenizerFileDto>(jsonText)
@@ -146,6 +165,7 @@ class BpeTokenizer private constructor(
 
             val vocab = model.vocab
             val added = AddedTokenMatcher(vocabSize = vocab.size)
+            val addedPairs = ArrayList<Pair<String, Int>>(dto.addedTokens.size)
             for (token in dto.addedTokens) {
                 require(token.content.isNotEmpty()) { "Added token content must not be empty" }
                 require(!token.singleWord && !token.lstrip && !token.rstrip) {
@@ -156,6 +176,7 @@ class BpeTokenizer private constructor(
                 }
                 require(token.id >= 0) { "Negative added token id for ${token.content}" }
                 added.insert(token.content, token.id)
+                addedPairs.add(token.content to token.id)
             }
 
             val rankCount = model.merges.size
@@ -188,7 +209,71 @@ class BpeTokenizer private constructor(
                 symbolIdByChar[ch.code] = vocab[ch.toString()] ?: -1
             }
             val mergeTable = MergeTable(rankByPair, mergedIdByRank, symbolIdByChar)
-            return BpeTokenizer(normalization, ops, added, mergeTable)
+            val tokenizer = BpeTokenizer(normalization, ops, added, mergeTable)
+            if (cacheFile != null) {
+                try {
+                    saveCompiled(cacheFile, normalization, preTokenizer.toString(), addedPairs, mergeTable)
+                } catch (_: Exception) {
+                    // Cache persistence is best-effort; the parsed tokenizer is already valid.
+                }
+            }
+            return tokenizer
+        }
+
+        private const val CACHE_MAGIC = 0x41385431 // 'A8T1'
+        private const val CACHE_VERSION = 1
+
+        private fun saveCompiled(
+            file: Path,
+            normalization: TextNormalization,
+            preTokenizerJson: String,
+            addedPairs: List<Pair<String, Int>>,
+            mergeTable: MergeTable,
+        ) {
+            Files.createDirectories(file.parent)
+            val tmp = Files.createTempFile(file.parent, ".tokenizer-", ".tmp")
+            try {
+                java.io.DataOutputStream(java.io.BufferedOutputStream(Files.newOutputStream(tmp), 1 shl 16)).use { out ->
+                    out.writeInt(CACHE_MAGIC)
+                    out.writeInt(CACHE_VERSION)
+                    out.writeUTF(normalization.name)
+                    out.writeUTF(preTokenizerJson)
+                    out.writeInt(addedPairs.size)
+                    for ((content, id) in addedPairs) {
+                        out.writeUTF(content)
+                        out.writeInt(id)
+                    }
+                    mergeTable.writeTo(out)
+                }
+                try {
+                    Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }
+            } finally {
+                runCatching { Files.deleteIfExists(tmp) }
+            }
+        }
+
+        private fun loadCompiled(file: Path): BpeTokenizer {
+            java.io.DataInputStream(java.io.BufferedInputStream(Files.newInputStream(file), 1 shl 16)).use { input ->
+                if (input.readInt() != CACHE_MAGIC) throw IllegalArgumentException("bad tokenizer cache magic")
+                if (input.readInt() != CACHE_VERSION) throw IllegalArgumentException("bad tokenizer cache version")
+                val normalization = TextNormalization.valueOf(input.readUTF())
+                val preTokenizerElement = Json.parseToJsonElement(input.readUTF())
+                val ops = ArrayList<PreTokenizeOp>()
+                parsePreTokenizer(preTokenizerElement, ops)
+                val addedCount = input.readInt()
+                if (addedCount < 0 || addedCount > 100_000) throw IllegalArgumentException("bad added token count")
+                val added = AddedTokenMatcher(0)
+                repeat(addedCount) {
+                    val content = input.readUTF()
+                    val id = input.readInt()
+                    added.insert(content, id)
+                }
+                val mergeTable = MergeTable.readFrom(input)
+                return BpeTokenizer(normalization, ops, added, mergeTable)
+            }
         }
 
         private fun capacityFor(size: Int): Int {
@@ -652,6 +737,38 @@ private class MergeTable(
     private val mergedIdByRank: IntArray,
     private val symbolIdByChar: IntArray,
 ) {
+    fun writeTo(out: java.io.DataOutputStream) {
+        out.writeInt(mergedIdByRank.size)
+        for (v in mergedIdByRank) out.writeInt(v)
+        out.writeInt(symbolIdByChar.size)
+        for (v in symbolIdByChar) out.writeInt(v)
+        out.writeInt(rankByPair.size)
+        for ((key, value) in rankByPair) {
+            out.writeLong(key)
+            out.writeInt(value)
+        }
+    }
+
+    companion object {
+        fun readFrom(input: java.io.DataInputStream): MergeTable {
+            val rankCount = input.readInt()
+            if (rankCount < 0 || rankCount > 2_000_000) throw IllegalArgumentException("bad merge count")
+            val merged = IntArray(rankCount) { input.readInt() }
+            val symbolLen = input.readInt()
+            if (symbolLen < 0 || symbolLen > 4096) throw IllegalArgumentException("bad symbol table size")
+            val symbol = IntArray(symbolLen) { input.readInt() }
+            val mapSize = input.readInt()
+            if (mapSize < 0 || mapSize > 2_000_000) throw IllegalArgumentException("bad pair table size")
+            val map = HashMap<Long, Int>(maxOf(16, mapSize * 4 / 3 + 1))
+            repeat(mapSize) {
+                val key = input.readLong()
+                val value = input.readInt()
+                map[key] = value
+            }
+            return MergeTable(map, merged, symbol)
+        }
+    }
+
     /**
      * 对 ByteLevel 映射后的单个片段做 BPE。片段每个 Char 是一个字节的映射字符；
      * 每轮选 rank 最小的相邻 pair（同 rank 取最左），只合并这一处。

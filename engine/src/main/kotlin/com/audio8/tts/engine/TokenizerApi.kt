@@ -15,6 +15,6 @@ interface PromptEncoder {
 }
 
 object Audio8Text {
-    fun loadTokenizer(tokenizerJson: Path): Audio8Tokenizer = BpeTokenizer.fromFile(tokenizerJson)
+    fun loadTokenizer(tokenizerJson: Path, cacheDir: Path? = null): Audio8Tokenizer = BpeTokenizer.fromFile(tokenizerJson, cacheDir)
     fun promptEncoder(tokenizer: Audio8Tokenizer, semanticBeginId: Int, numCodebooks: Int = 10): PromptEncoder = Audio8PromptEncoder(tokenizer, semanticBeginId, numCodebooks)
 }

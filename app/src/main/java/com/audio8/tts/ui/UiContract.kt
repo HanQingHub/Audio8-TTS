@@ -599,6 +599,12 @@ object AdvancedParameters {
 
 data class Audio8UiState(
     val tab: Audio8Tab = Audio8Tab.STUDIO,
+    /**
+     * True while the controller is still restoring persisted data (voices, history, model file
+     * checks) off the main thread. The root draws a plain themed background until this turns false,
+     * so the first frame never shows stale/empty state.
+     */
+    val booting: Boolean = false,
     /** First-run privacy notice accepted. While false the root shows only the privacy gate. */
     val privacyAccepted: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,

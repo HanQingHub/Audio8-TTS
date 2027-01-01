@@ -4,11 +4,18 @@ import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
 import java.util.SplittableRandom
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import java.util.concurrent.CancellationException
@@ -38,7 +45,13 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
     private val threads: Int = config.threads.coerceAtLeast(1)
     private val slow: OrtSession
     private val fast: OrtSession
-    private val decoder: OrtSession
+    @Volatile private var closed = false
+    private val decoderLock = Any()
+    @Volatile private var decoderSession: OrtSession? = null
+    @Volatile private var decoderError: Throwable? = null
+    private val decoderReady = CountDownLatch(1)
+    @Volatile private var decoderLoadMs: Long = -1L
+    @Volatile private var decoderContractChecked = false
     private val promptEncoder: PromptEncoder
     private val semantics: SemanticSpec
     private val numCodebooks: Int
@@ -49,18 +62,27 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
     private val codebookSize: Int
     private val slowInputs: Map<String, ai.onnxruntime.NodeInfo>
     private val fastInputs: Map<String, ai.onnxruntime.NodeInfo>
-    private val decoderInput: String
-    private val decoderInputType: OnnxJavaType
+    @Volatile private var decoderInput: String = "codes"
+    @Volatile private var decoderInputType: OnnxJavaType = OnnxJavaType.INT64
 
-    /** Milliseconds spent constructing the sessions (plus reading the tokenizer/manifest). */
+    /** Milliseconds spent constructing the sessions needed for generation (slow + fast, created in parallel). */
     val loadMs: Long
+
+    /** Milliseconds from engine construction until the decoder session finished loading, or -1 while loading. */
+    val decoderReadyMs: Long get() = decoderLoadMs
 
     override val activeBackend: String = config.backend.id
 
     private val prefixCache = object : LinkedHashMap<String, Slow01State>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Slow01State>?): Boolean = size > PREFIX_CACHE_CAPACITY
     }
+    private val prefixCache06 = object : LinkedHashMap<String, Array<RealBuf>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Array<RealBuf>>?): Boolean = size > PREFIX_CACHE_CAPACITY
+    }
     private val prefixLock = ReentrantLock()
+    private val prefixDisk: PrefixStateCache
+    /** Serializes synthesize()/warmPrefix() calls on this engine instance. */
+    private val runLock = ReentrantLock()
 
     // Reused input tensors / buffers for the hot loops (created lazily, closed in close()).
     private var slow01: Slow01Ctx? = null
@@ -114,35 +136,118 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
             if (numCodebooks != 10) throw EngineException("仅支持 10 个码本，manifest 给出 $numCodebooks")
 
             // Tokenizer is independent of ORT; load first so malformed packages fail cheaply.
-            val tokenizer = Audio8Text.loadTokenizer(modelDir.resolve("tokenizer").resolve("tokenizer.json"))
+            val tokenizer = Audio8Text.loadTokenizer(modelDir.resolve("tokenizer").resolve("tokenizer.json"), config.cacheDir)
             promptEncoder = Audio8Text.promptEncoder(tokenizer, semanticBegin, numCodebooks)
 
-            val created = ArrayList<OrtSession>(3)
-            try {
-                created += openOrtSession(env, resolveModelFile(modelDir, slowName), " slow ", threads, config.backend, requireOrt123 = true)
-                created += openOrtSession(env, resolveModelFile(modelDir, fastName), " fast ", threads, config.backend)
-                created += openOrtSession(env, resolveModelFile(modelDir, codecName), " decoder ", threads, config.backend)
-            } catch (e: Exception) {
-                for (s in created) runCatching { s.close() }
-                throw e
+            val slowPath = resolveModelFile(modelDir, slowName)
+            val fastPath = resolveModelFile(modelDir, fastName)
+            val decoderPath = resolveModelFile(modelDir, codecName)
+
+            prefixDisk = PrefixStateCache(
+                dir = config.cacheDir?.resolve("prefix"),
+                tag = kind.id,
+                maxFiles = if (kind == Audio8ModelKind.PREVIEW_0_1B) 2 else 4,
+                maxTotalBytes = 160L * 1024 * 1024,
+            )
+
+            // slow / fast / decoder are independent graphs: initialize them concurrently. The decoder
+            // is only needed after the first codec frames exist, so engine readiness waits for slow
+            // + fast only and the decoder keeps loading in the background (overlapped with prefill).
+            val pool = Executors.newFixedThreadPool(3) { r ->
+                Thread(r, "audio8-ort-load").apply { isDaemon = true }
             }
-            slow = created[0]
-            fast = created[1]
-            decoder = created[2]
+            val slowF = pool.submit<OrtSession> {
+                openOrtSession(env, slowPath, " slow ", threads, config.backend, requireOrt123 = true, optimizedCache = true)
+            }
+            val fastF = pool.submit<OrtSession> {
+                openOrtSession(env, fastPath, " fast ", threads, config.backend, optimizedCache = true)
+            }
+            val decoderF = pool.submit<OrtSession> {
+                openOrtSession(env, decoderPath, " decoder ", threads, config.backend, optimizedCache = false)
+            }
+            // Wait for the decoder in a watcher thread so a closed/failed engine never leaks it.
+            Thread({
+                var s: OrtSession? = null
+                var failure: Throwable? = null
+                try {
+                    s = decoderF.get()
+                } catch (e: Throwable) {
+                    failure = (e as? ExecutionException)?.cause ?: e
+                } finally {
+                    synchronized(decoderLock) {
+                        if (s != null && !closed) {
+                            decoderSession = s
+                            decoderLoadMs = (System.nanoTime() - t0) / 1_000_000L
+                        } else {
+                            if (s != null) runCatching { s.close() }
+                            decoderError = failure ?: EngineException("引擎已关闭，decoder 未加载")
+                        }
+                    }
+                    decoderReady.countDown()
+                }
+            }, "audio8-decoder-wait").apply { isDaemon = true; start() }
+
+            var sSlow: OrtSession? = null
+            var sFast: OrtSession? = null
+            try {
+                sSlow = try {
+                    slowF.get()
+                } catch (e: ExecutionException) {
+                    throw e.cause ?: e
+                }
+                sFast = try {
+                    fastF.get()
+                } catch (e: ExecutionException) {
+                    throw e.cause ?: e
+                }
+            } catch (t: Throwable) {
+                runCatching { sSlow?.close() }
+                runCatching { sFast?.close() }
+                // The decoder watcher closes a late-arriving decoder session itself once `closed` is set.
+                synchronized(decoderLock) { closed = true }
+                runCatching { fastF.get(30, TimeUnit.SECONDS)?.close() }
+                if (t is Exception) throw t
+                throw EngineException("无法加载 ${config.modelKind.id} 引擎：${t.javaClass.name}: ${t.message}", t)
+            } finally {
+                pool.shutdown()
+            }
+            slow = sSlow
+            fast = sFast
             slowInputs = slow.inputInfo
             fastInputs = fast.inputInfo
-            val dIn = decoder.inputInfo.entries.firstOrNull { it.key == "codes" } ?: decoder.inputInfo.entries.firstOrNull()
-                ?: throw EngineException("decoder 图没有任何输入")
-            decoderInput = dIn.key
-            val dInfo = dIn.value.info as? ai.onnxruntime.TensorInfo ?: throw EngineException("无法读取 decoder 输入 $decoderInput 的类型")
-            if (dInfo.type != OnnxJavaType.INT64) throw EngineException("decoder 输入 $decoderInput 必须是 int64，实际为 ${dInfo.type}")
-            decoderInputType = dInfo.type
         } catch (e: Exception) {
             if (e is EngineException) throw e
             val trace = e.stackTrace.take(8).joinToString(" | ") { it.toString() }
             throw EngineException("无法加载 ${config.modelKind.id} 引擎（${config.modelDir}）：${e.javaClass.name}: ${e.message} @ $trace", e)
         }
         loadMs = (System.nanoTime() - t0) / 1_000_000L
+    }
+
+    /** Blocks until the decoder graph finished loading and validates its input contract once. */
+    private fun awaitDecoder(): OrtSession {
+        if (closed) throw EngineException("引擎已关闭")
+        decoderReady.await()
+        val s = synchronized(decoderLock) { decoderSession }
+        if (s == null) {
+            val err = decoderError
+            throw EngineException("decoder 模型加载失败：${err?.message ?: err?.javaClass?.simpleName ?: "引擎已关闭"}", err)
+        }
+        ensureDecoderContract(s)
+        return s
+    }
+
+    private fun ensureDecoderContract(s: OrtSession) {
+        if (decoderContractChecked) return
+        synchronized(decoderLock) {
+            if (decoderContractChecked) return
+            val dIn = s.inputInfo.entries.firstOrNull { it.key == "codes" } ?: s.inputInfo.entries.firstOrNull()
+                ?: throw EngineException("decoder 图没有任何输入")
+            val dInfo = dIn.value.info as? ai.onnxruntime.TensorInfo ?: throw EngineException("无法读取 decoder 输入 ${dIn.key} 的类型")
+            if (dInfo.type != OnnxJavaType.INT64) throw EngineException("decoder 输入 ${dIn.key} 必须是 int64，实际为 ${dInfo.type}")
+            decoderInput = dIn.key
+            decoderInputType = dInfo.type
+            decoderContractChecked = true
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -186,16 +291,27 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
     // ---------------------------------------------------------------------------------------------
 
     override fun close() {
-        closeQuietly(decoder)
+        val dec = synchronized(decoderLock) {
+            closed = true
+            val d = decoderSession
+            decoderSession = null
+            d
+        }
+        decoderReady.countDown()
+        if (dec != null) closeQuietly(dec)
         closeQuietly(fast)
         closeQuietly(slow)
+        prefixDisk.close()
         fast01Ctx?.close(); fast01Ctx = null
         fast06Ctx?.close(); fast06Ctx = null
         slow01?.close(); slow01 = null
         slow06?.close(); slow06 = null
+        hidden01 = null
+        hidden06 = null
         decodeCodesScratch = null
         decodeScratch = null
         synchronized(prefixCache) { prefixCache.clear() }
+        synchronized(prefixCache06) { prefixCache06.clear() }
     }
 
     private fun closeQuietly(c: AutoCloseable) {
@@ -206,6 +322,34 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
     }
 
     override fun synthesize(
+        request: SynthesisRequest,
+        listener: SynthesisListener,
+        isCancelled: () -> Boolean,
+    ): SynthesisResult = runLock.withLock {
+        if (closed) throw EngineException("引擎已关闭")
+        synthesizeLocked(request, listener, isCancelled)
+    }
+
+    /** Precomputes (and persists when a cache directory is configured) the target-independent prefix state. */
+    override fun warmPrefix(voice: VoiceReference, isCancelled: () -> Boolean) {
+        if (closed) return
+        runLock.withLock {
+            if (closed) return
+            val prompt = try {
+                promptEncoder.build("。", voice.referenceText, voice.codes)
+            } catch (_: Exception) {
+                return
+            }
+            if (prompt.isEmpty() || prompt[0].isEmpty()) return
+            if (kind == Audio8ModelKind.PREVIEW_0_1B) {
+                obtainPrefixState(prompt, voice, isCancelled)
+            } else {
+                prepare06Prefix(prompt, voice, isCancelled)
+            }
+        }
+    }
+
+    private fun synthesizeLocked(
         request: SynthesisRequest,
         listener: SynthesisListener,
         isCancelled: () -> Boolean,
@@ -226,60 +370,94 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
         val generated = ArrayList<IntArray>(maxFrames.coerceAtMost(4096))
         var prefillNs = 0L
         var generationNs = 0L
-        var decodeNs = 0L
-        var firstAudioNs = -1L
+        val decodeNs = java.util.concurrent.atomic.AtomicLong(0L)
+        val firstAudioNs = java.util.concurrent.atomic.AtomicLong(-1L)
 
         // Streaming accumulator (official stream() windowing).
         val streaming = request.streaming
         val chunkFrames = request.chunkFrames
         var emittedSamples = 0
         val outChunks = ArrayList<FloatArray>()
-        var totalSamples = 0L
+        val totalSamples = java.util.concurrent.atomic.AtomicLong(0L)
 
         fun emit(samples: FloatArray, isFinal: Boolean) {
-            if (firstAudioNs < 0 && samples.isNotEmpty()) firstAudioNs = System.nanoTime() - wall0
+            if (samples.isNotEmpty()) firstAudioNs.compareAndSet(-1L, System.nanoTime() - wall0)
             listener.onAudioChunk(samples, isFinal)
         }
 
-        fun decodeWindow(startFrame: Int, endFrameExclusive: Int): FloatArray {
+        // In streaming mode every finished chunk window is decoded on a dedicated worker thread
+        // while the slow/fast models keep generating the next frames. The worker processes windows
+        // strictly in submission order and delivers chunks (including the final one) from a single
+        // thread, so emitted audio and callback ordering are identical to the synchronous path.
+        val streamWorker: java.util.concurrent.ExecutorService? = if (streaming) {
+            Executors.newSingleThreadExecutor { r -> Thread(r, "audio8-stream-decode").apply { isDaemon = true } }
+        } else null
+        val streamAborted = java.util.concurrent.atomic.AtomicBoolean(false)
+        val workerError = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+        val chunkLock = Any()
+        var streamTasksDone: java.util.concurrent.Future<*>? = null
+
+        fun decodeWindowSync(startFrame: Int, endFrameExclusive: Int): FloatArray {
             val d0 = System.nanoTime()
             try {
                 val frames = generated.subList(startFrame, endFrameExclusive)
-                // Streaming windows only live until the chunk is sliced out, so reuse one scratch buffer.
-                val a = decodeFrames(frames, reusableOutput = streaming)
-                decodeNs += System.nanoTime() - d0
-                return a
-            } catch (e: Exception) {
-                decodeNs += System.nanoTime() - d0
-                throw e
+                return decodeFrames(frames, reusableOutput = streaming)
+            } finally {
+                decodeNs.addAndGet(System.nanoTime() - d0)
             }
         }
 
-        fun handleStreamChunk() {
+        fun submitStreamWindow(isFinal: Boolean) {
             val len = generated.size
             val startFrame = maxOf(0, len - streamContextFrames - chunkFrames)
-            val audio = decodeWindow(startFrame, len)
+            val audioLen = (len - startFrame) * hop
             val absoluteStart = startFrame.toLong() * hop
-            val stableEnd = absoluteStart + maxOf(0, audio.size - streamGuardFrames * hop)
-            val begin = maxOf(0L, emittedSamples - absoluteStart).toInt()
-            val end = maxOf(begin.toLong(), stableEnd - absoluteStart).toInt().coerceAtMost(audio.size)
-            if (end > begin) {
-                val chunk = audio.copyOfRange(begin, end)
-                emittedSamples += chunk.size
-                outChunks += chunk
-                totalSamples += chunk.size
-                emit(chunk, false)
+            val guardSamples = if (isFinal) 0 else streamGuardFrames * hop
+            val stableEnd = absoluteStart + maxOf(0, audioLen - guardSamples)
+            val begin = maxOf(0L, emittedSamples - absoluteStart).toInt().coerceAtMost(audioLen)
+            val end = maxOf(begin.toLong(), stableEnd - absoluteStart).toInt().coerceAtMost(audioLen)
+            val emitSize = if (isFinal) maxOf(0, audioLen - begin) else maxOf(0, end - begin)
+            emittedSamples += emitSize
+            // Snapshot the frames for this window: `generated` keeps growing on the caller thread.
+            val frames = ArrayList<IntArray>(len - startFrame)
+            for (i in startFrame until len) frames.add(generated[i])
+            val worker = streamWorker ?: throw IllegalStateException("stream decode worker missing")
+            streamTasksDone = worker.submit {
+                if (streamAborted.get()) return@submit
+                if (emitSize == 0) {
+                    if (isFinal && !streamAborted.get()) emit(FloatArray(0), true)
+                    return@submit
+                }
+                val d0 = System.nanoTime()
+                try {
+                    val audio = decodeFrames(frames, reusableOutput = true)
+                    if (streamAborted.get()) return@submit
+                    val chunk = audio.copyOfRange(begin, begin + emitSize)
+                    synchronized(chunkLock) {
+                        outChunks += chunk
+                        totalSamples.addAndGet(chunk.size.toLong())
+                    }
+                    emit(chunk, isFinal)
+                } catch (t: Throwable) {
+                    workerError.compareAndSet(null, t)
+                } finally {
+                    decodeNs.addAndGet(System.nanoTime() - d0)
+                }
             }
         }
 
         var lastLogits: FloatArray
 
         if (kind == Audio8ModelKind.PREVIEW_0_6B) {
-            // Full-sequence prefill in a single run.
+            // Prefix-cached prefill: only the target-dependent suffix is run when the voice's
+            // reference prefix state is already known (memory or disk).
             lastLogits = run {
                 val p0 = System.nanoTime()
                 try {
-                    prefill06(prompt, prompt[0].size)
+                    val startPos = prepare06Prefix(prompt, request.voice, isCancelled)
+                    checkCancelled(isCancelled)
+                    prefill06Range(prompt, startPos, promptLen, readLogits = true)
+                        ?: throw EngineException("0.6B 提示词 prefill 未返回 logits")
                 } finally {
                     prefillNs += System.nanoTime() - p0
                 }
@@ -288,7 +466,7 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
             val p0 = System.nanoTime()
             var result: Slow01Result? = null
             try {
-                val state = obtainPrefixState(prompt, request, isCancelled)
+                val state = obtainPrefixState(prompt, request.voice, isCancelled)
                 checkCancelled(isCancelled)
                 for (position in state.startPosition until promptLen) {
                     checkCancelled(isCancelled)
@@ -305,107 +483,122 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
         val previous = ArrayDeque<Int>()
         val gStart = System.nanoTime()
         try {
-            var step = 0
-            while (step < maxFrames) {
-                checkCancelled(isCancelled)
-                val semantic = sampleSemantic(lastLogits, previous, request, rng, gumbelStyle = kind == Audio8ModelKind.PREVIEW_0_1B)
-                if (semantic == semantics.stop) break
-                previous.addLast(semantic)
-                while (previous.size > 10) previous.removeFirst()
-                val first: Int = if (kind == Audio8ModelKind.PREVIEW_0_1B) {
-                    val rel = semantic - semantics.begin
-                    if (rel !in 0 until semantics.codebookSize) {
-                        throw EngineException("0.1B 采样得到越界的 semantic token $semantic（期望区间 ${semantics.begin}..${semantics.end} 或 EOS ${semantics.stop}）")
-                    }
-                    rel
-                } else {
-                    (semantic - semantics.begin).coerceIn(0, semantics.codebookSize - 1)
-                }
-                val frame = IntArray(numCodebooks)
-                frame[0] = first
-                if (kind == Audio8ModelKind.PREVIEW_0_6B) {
-                    val ctx = ensureFast06()
-                    // Fresh fast caches for every frame: clear in place.
-                    for (pair in ctx.caches) { pair[0].zero(); pair[1].zero() }
-                    var token = first
-                    // Step 0 consumes the slow hidden state; the logits of this step are discarded.
-                    fastStep06(ctx, tokenId = 0, useSlowHidden = true, position = 0)
-                    for (pos in 1 until numCodebooks) {
-                        val logits = fastStep06(ctx, token, false, pos)
-                        token = sampleToken(logits, request, rng, gumbelStyle = false)
-                        frame[pos] = token
-                    }
-                } else {
-                    val ctx = ensureFast01()
-                    // Fresh fast caches for every frame: clear in place.
-                    for (pair in ctx.caches) { pair[0].zero(); pair[1].zero() }
-                    // First fast step: always use the slow hidden, discard logits (official fast_first).
-                    fastStep01(ctx, tokenId = 0, useSlowHidden = true, position = 0)
-                    var token = first
-                    for (pos in 1 until numCodebooks) {
-                        val logits = fastStep01(ctx, token, false, pos)
-                        token = sampleToken(logits, request, rng, gumbelStyle = true)
-                        frame[pos] = token
-                    }
-                }
-                generated += frame
-                listener.onProgress(generated.size, "generating")
-                if (streaming && generated.size % chunkFrames == 0) {
-                    listener.onProgress(generated.size, "decoding")
-                    handleStreamChunk()
+            try {
+                var step = 0
+                while (step < maxFrames) {
                     checkCancelled(isCancelled)
+                    workerError.get()?.let { throw EngineException("codec decoder 推理失败：${it.message}", it) }
+                    val semantic = sampleSemantic(lastLogits, previous, request, rng, gumbelStyle = kind == Audio8ModelKind.PREVIEW_0_1B)
+                    if (semantic == semantics.stop) break
+                    previous.addLast(semantic)
+                    while (previous.size > 10) previous.removeFirst()
+                    val first: Int = if (kind == Audio8ModelKind.PREVIEW_0_1B) {
+                        val rel = semantic - semantics.begin
+                        if (rel !in 0 until semantics.codebookSize) {
+                            throw EngineException("0.1B 采样得到越界的 semantic token $semantic（期望区间 ${semantics.begin}..${semantics.end} 或 EOS ${semantics.stop}）")
+                        }
+                        rel
+                    } else {
+                        (semantic - semantics.begin).coerceIn(0, semantics.codebookSize - 1)
+                    }
+                    val frame = IntArray(numCodebooks)
+                    frame[0] = first
+                    if (kind == Audio8ModelKind.PREVIEW_0_6B) {
+                        val ctx = ensureFast06()
+                        // Fresh fast caches for every frame: clear in place.
+                        for (pair in ctx.caches) { pair[0].zero(); pair[1].zero() }
+                        var token = first
+                        // Step 0 consumes the slow hidden state; the logits of this step are discarded.
+                        fastStep06(ctx, tokenId = 0, useSlowHidden = true, position = 0)
+                        for (pos in 1 until numCodebooks) {
+                            val logits = fastStep06(ctx, token, false, pos)
+                            token = sampleToken(logits, request, rng, gumbelStyle = false)
+                            frame[pos] = token
+                        }
+                    } else {
+                        val ctx = ensureFast01()
+                        // Fresh fast caches for every frame: clear in place.
+                        for (pair in ctx.caches) { pair[0].zero(); pair[1].zero() }
+                        // First fast step: always use the slow hidden, discard logits (official fast_first).
+                        fastStep01(ctx, tokenId = 0, useSlowHidden = true, position = 0)
+                        var token = first
+                        for (pos in 1 until numCodebooks) {
+                            val logits = fastStep01(ctx, token, false, pos)
+                            token = sampleToken(logits, request, rng, gumbelStyle = true)
+                            frame[pos] = token
+                        }
+                    }
+                    generated += frame
                     listener.onProgress(generated.size, "generating")
+                    if (streaming && generated.size % chunkFrames == 0) {
+                        listener.onProgress(generated.size, "decoding")
+                        submitStreamWindow(isFinal = false)
+                        listener.onProgress(generated.size, "generating")
+                    }
+                    step++
+                    if (step >= maxFrames) break
+                    checkCancelled(isCancelled)
+                    // Advance the slow model with [semantic, frame...].
+                    val column = IntArray(numCodebooks + 1)
+                    column[0] = semantic
+                    for (i in 0 until numCodebooks) column[i + 1] = frame[i]
+                    if (kind == Audio8ModelKind.PREVIEW_0_6B) {
+                        val position = promptLen + (step - 1)
+                        if (position >= maxSeqLen) break
+                        lastLogits = slowDecode06(column, position)
+                    } else {
+                        val position = promptLen + (step - 1)
+                        if (position >= maxSeqLen) break
+                        val r = slowStep01Single(column, position, ensureSlow01().state)
+                        lastLogits = r.logits
+                    }
                 }
-                step++
-                if (step >= maxFrames) break
-                checkCancelled(isCancelled)
-                // Advance the slow model with [semantic, frame...].
-                val column = IntArray(numCodebooks + 1)
-                column[0] = semantic
-                for (i in 0 until numCodebooks) column[i + 1] = frame[i]
-                if (kind == Audio8ModelKind.PREVIEW_0_6B) {
-                    val position = promptLen + (step - 1)
-                    if (position >= maxSeqLen) break
-                    lastLogits = slowDecode06(column, position)
-                } else {
-                    val position = promptLen + (step - 1)
-                    if (position >= maxSeqLen) break
-                    val r = slowStep01Single(column, position, ensureSlow01().state)
-                    lastLogits = r.logits
-                }
+            } finally {
+                generationNs += System.nanoTime() - gStart
             }
-        } finally {
-            generationNs += System.nanoTime() - gStart
-        }
-        if (generated.isEmpty()) {
-            throw EngineException("模型未生成任何 codec 帧（第一个 slow 位置即采样到 EOS）")
-        }
+            if (generated.isEmpty()) {
+                throw EngineException("模型未生成任何 codec 帧（第一个 slow 位置即采样到 EOS）")
+            }
 
-        // ---------------- decoding / post-processing ----------------
-        listener.onProgress(generated.size, "decoding")
-        if (streaming) {
-            val len = generated.size
-            val startFrame = maxOf(0, len - streamContextFrames - chunkFrames)
-            val audio = decodeWindow(startFrame, len)
-            val absoluteStart = startFrame.toLong() * hop
-            val begin = maxOf(0L, emittedSamples - absoluteStart).toInt().coerceAtMost(audio.size)
-            if (begin < audio.size) {
-                val chunk = audio.copyOfRange(begin, audio.size)
-                outChunks += chunk
-                totalSamples += chunk.size
-                emit(chunk, true)
+            // ---------------- decoding / post-processing ----------------
+            listener.onProgress(generated.size, "decoding")
+            if (streaming) {
+                submitStreamWindow(isFinal = true)
+                val done = streamTasksDone
+                if (done != null) {
+                    try {
+                        done.get()
+                    } catch (e: ExecutionException) {
+                        workerError.compareAndSet(null, e.cause ?: e)
+                    }
+                }
+                streamWorker?.shutdown()
+                val err = workerError.get()
+                if (err != null) {
+                    if (err is EngineException) throw err
+                    if (err is CancellationException) throw err
+                    throw EngineException("codec decoder 推理失败：${err.message}", err)
+                }
             } else {
-                emit(FloatArray(0), true)
+                val audio = decodeWindowSync(0, generated.size)
+                outChunks += audio
+                totalSamples.addAndGet(audio.size.toLong())
+                emit(audio, true)
+                firstAudioNs.set(System.nanoTime() - wall0)
             }
-        } else {
-            val audio = decodeWindow(0, generated.size)
-            outChunks += audio
-            totalSamples += audio.size
-            emit(audio, true)
-            firstAudioNs = System.nanoTime() - wall0
+        } catch (t: Throwable) {
+            val worker = streamWorker
+            if (worker != null) {
+                // Suppress further chunk delivery and wait for an in-flight decode window so the
+                // decoder session is never used after this call returns (or is closed).
+                streamAborted.set(true)
+                worker.shutdownNow()
+                runCatching { worker.awaitTermination(30, TimeUnit.SECONDS) }
+            }
+            throw t
         }
         listener.onProgress(generated.size, "postprocessing")
-        val audio = FloatArray(totalSamples.toInt())
+        val audio = FloatArray(totalSamples.get().toInt())
         var off = 0
         for (c in outChunks) {
             System.arraycopy(c, 0, audio, off, c.size)
@@ -415,13 +608,14 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
         val wallNs = System.nanoTime() - wall0
         val totalMs = wallNs / 1_000_000L
         val audioMs = if (audio.isNotEmpty()) Math.round(audio.size * 1000.0 / SAMPLE_RATE) else 0L
+        val firstAudio = firstAudioNs.get()
         val metrics = SynthesisMetrics(
             loadMs = loadMs,
             prefillMs = prefillNs / 1_000_000L,
             generationMs = generationNs / 1_000_000L,
-            decodeMs = decodeNs / 1_000_000L,
+            decodeMs = decodeNs.get() / 1_000_000L,
             totalMs = totalMs,
-            firstAudioMs = if (firstAudioNs >= 0) firstAudioNs / 1_000_000L else totalMs,
+            firstAudioMs = if (firstAudio >= 0) firstAudio / 1_000_000L else totalMs,
             framesGenerated = generated.size,
             audioMs = audioMs,
             rtf = if (totalMs > 0 && audioMs > 0) totalMs.toDouble() / audioMs else 0.0,
@@ -575,12 +769,27 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
     private fun floatArrayToTensor(env: OrtEnvironment, data: FloatArray, shape: LongArray): OnnxTensor =
         OnnxTensor.createTensor(env, FloatBuffer.wrap(data), shape)
 
+    /** Stable SHA-256 key over the packed prefix columns [11][shared] int64, little-endian (matches numpy tobytes). */
+    private fun prefixKey(prompt: Array<IntArray>, shared: Int): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val chunk = ByteBuffer.allocate(8 * (numCodebooks + 1)).order(ByteOrder.LITTLE_ENDIAN)
+        for (col in 0 until shared) {
+            chunk.clear()
+            for (r in 0 until numCodebooks + 1) chunk.putLong(prompt[r][col].toLong())
+            chunk.flip()
+            digest.update(chunk)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
     /** Persistent slow-model caches and per-step decode inputs for 0.6B (no per-frame tensor churn). */
     private inner class Slow06Ctx {
         val layers = validSlow06Layers()
         /** Reused per-layer/per-head destination offsets for KV delta copies. */
         val kvDst = IntArray(manifest.int("n_local_heads", 2))
         val caches: Array<RealBuf> = emptySlow06()
+        val keyNames: Array<String> = Array(layers) { "key_delta_$it" }
+        val valueNames: Array<String> = Array(layers) { "value_delta_$it" }
         private val cacheTensors: Array<OnnxTensor> = Array(layers * 2) { i -> caches[i].createTensor(env, kvShape06()) }
         private val decodeCodesBuf = directLongBuffer(numCodebooks + 1)
         private val decodePosBuf = directLongBuffer(1)
@@ -607,6 +816,13 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
             decodePosBuf.put(0, position.toLong())
         }
 
+        /** Deep copy of all layer caches for prefix snapshots. */
+        fun snapshot(): Array<RealBuf> = Array(caches.size) { caches[it].duplicate() }
+
+        fun restore(snapshot: Array<RealBuf>) {
+            for (i in caches.indices) caches[i].copyFrom(snapshot[i])
+        }
+
         fun close() {
             runCatching { decodeCodesT.close() }
             runCatching { decodePosT.close() }
@@ -616,23 +832,70 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
 
     private fun ensureSlow06(): Slow06Ctx = slow06 ?: Slow06Ctx().also { slow06 = it }
 
+    private fun putPrefix06Locked(key: String, snapshot: Array<RealBuf>) {
+        if (prefixCache06.size >= PREFIX_CACHE_CAPACITY && !prefixCache06.containsKey(key)) {
+            prefixCache06.remove(prefixCache06.keys.first())
+        }
+        prefixCache06[key] = snapshot
+    }
+
     /**
-     * 0.6B slow prefill: codes [1,11,T], input_pos [T], per-layer caches mutated in place.
-     * Returns logits of the last prompt position; the hidden state goes to [hidden06].
+     * Ensures the slow-0.6B KV caches hold the target-independent prefix (reference text + reference
+     * frames + chat template tokens) and returns the absolute prompt column where the target suffix
+     * starts. The prefix state is looked up in memory (LRU), then on disk, and only computed when
+     * both miss; freshly computed states are snapshotted to memory and persisted asynchronously.
      */
-    private fun prefill06(prompt: Array<IntArray>, promptLen: Int): FloatArray {
+    private fun prepare06Prefix(prompt: Array<IntArray>, voice: VoiceReference, isCancelled: () -> Boolean): Int {
+        val t = prompt[0].size
+        val shared = try {
+            promptEncoder.sharedPrefixLength(voice.referenceText, voice.codes).coerceIn(0, t)
+        } catch (_: Exception) {
+            0
+        }
+        if (shared <= 0 || shared >= t) return 0
+        val ctx = ensureSlow06()
+        val key = prefixKey(prompt, shared)
+        val cached = prefixLock.withLock { prefixCache06[key] }
+        if (cached != null) {
+            ctx.restore(cached)
+            return shared
+        }
+        if (prefixDisk.load(key, ctx.caches.toList(), shared)) {
+            val snapshot = ctx.snapshot()
+            prefixLock.withLock { putPrefix06Locked(key, snapshot) }
+            return shared
+        }
+        ctx.zeroCaches()
+        prefill06Range(prompt, 0, shared, readLogits = false)
+        val snapshot = ctx.snapshot()
+        prefixLock.withLock { putPrefix06Locked(key, snapshot) }
+        prefixDisk.saveAsync(key, snapshot, shared)
+        return shared
+    }
+
+    /**
+     * 0.6B slow prefill: runs prompt columns [startPos, endPos) in one session run; caches are read
+     * as the KV prefix and their rows [startPos, endPos) are filled from the returned deltas.
+     * With [readLogits] the last column's logits are returned and [hidden06] is refreshed.
+     */
+    private fun prefill06Range(prompt: Array<IntArray>, startPos: Int, endPos: Int, readLogits: Boolean): FloatArray? {
         val layers = validSlow06Layers()
         val ctx = ensureSlow06()
-        ctx.zeroCaches()
-        val codes = LongArray((numCodebooks + 1) * promptLen)
-        for (r in 0 until numCodebooks + 1) for (t in 0 until promptLen) codes[r * promptLen + t] = prompt[r][t].toLong()
-        val positions = LongArray(promptLen) { it.toLong() }
+        val len = endPos - startPos
+        if (len <= 0) throw EngineException("0.6B prefill 区间为空：[$startPos, $endPos)")
+        if (startPos == 0) ctx.zeroCaches()
+        val codes = LongArray((numCodebooks + 1) * len)
+        for (r in 0 until numCodebooks + 1) {
+            val row = prompt[r]
+            for (t in 0 until len) codes[r * len + t] = row[startPos + t].toLong()
+        }
+        val positions = LongArray(len) { (startPos + it).toLong() }
         var codesT: OnnxTensor? = null
         var posT: OnnxTensor? = null
         var result: OrtSession.Result? = null
         try {
-            codesT = requireCreate(tensorLongs(env, longArrayOf(1, (numCodebooks + 1).toLong(), promptLen.toLong()), codes), "prefill codes")
-            posT = requireCreate(tensorLongs(env, longArrayOf(promptLen.toLong()), positions), "prefill input_pos")
+            codesT = requireCreate(tensorLongs(env, longArrayOf(1, (numCodebooks + 1).toLong(), len.toLong()), codes), "prefill codes")
+            posT = requireCreate(tensorLongs(env, longArrayOf(len.toLong()), positions), "prefill input_pos")
             val feeds = LinkedHashMap<String, OnnxTensor>()
             feeds["codes"] = codesT
             feeds["input_pos"] = posT
@@ -642,10 +905,13 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
             }
             val r = runOrt(slow, feeds, "0.6B prefill")
             result = r
-            val logitsT = r.tensor("logits", "0.6B prefill")
-            val logits = Orts.readRowFloats(logitsT, promptLen, codebookSize + 1, promptLen - 1, "0.6B prefill logits")
-            readHidden06(r.tensor("slow_hidden", "0.6B prefill"), "0.6B slow_hidden")
-            updatePrefill06(r, ctx.caches, layers, promptLen, ctx.kvDst)
+            var logits: FloatArray? = null
+            if (readLogits) {
+                val logitsT = r.tensor("logits", "0.6B prefill")
+                logits = Orts.readRowFloats(logitsT, len, codebookSize + 1, len - 1, "0.6B prefill logits")
+                readHidden06(r.tensor("slow_hidden", "0.6B prefill"), "0.6B slow_hidden")
+            }
+            updatePrefill06(r, ctx, startPos, len)
             return logits
         } catch (e: EngineException) {
             throw e
@@ -673,13 +939,14 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
         hBuf.readFrom(hiddenT, "0.6B slow_hidden")
     }
 
-    /** Writes every layer's prefill deltas: rows 0..seqLen-1 of each [1, heads, maxSeq, cols] cache. */
-    private fun updatePrefill06(r: OrtSession.Result, caches: Array<RealBuf>, layers: Int, seqLen: Int, dst: IntArray) {
+    /** Writes every layer's prefill deltas at rows [basePos, basePos + seqLen) of each KV cache. */
+    private fun updatePrefill06(r: OrtSession.Result, ctx: Slow06Ctx, basePos: Int, seqLen: Int) {
+        val layers = validSlow06Layers()
         val cols = manifest.int("head_dim", 64)
         val heads = manifest.int("n_local_heads", 2)
         for (i in 0 until layers) {
-            updateOne06(r.tensor("key_delta_$i", "0.6B prefill cache"), caches[2 * i], 0, seqLen, heads, cols, "key_delta_$i", dst)
-            updateOne06(r.tensor("value_delta_$i", "0.6B prefill cache"), caches[2 * i + 1], 0, seqLen, heads, cols, "value_delta_$i", dst)
+            updateOne06(outOf(r, ctx.keyNames[i]), ctx.caches[2 * i], basePos, seqLen, heads, cols, ctx.keyNames[i], ctx.kvDst)
+            updateOne06(outOf(r, ctx.valueNames[i]), ctx.caches[2 * i + 1], basePos, seqLen, heads, cols, ctx.valueNames[i], ctx.kvDst)
         }
     }
 
@@ -691,7 +958,7 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
         try {
             val r = runOrt(slow, ctx.decodeFeeds, "0.6B decode")
             result = r
-            val logitsT = r.tensor("logits", "0.6B decode")
+            val logitsT = outOf(r, "logits")
             val shape = Orts.tensorShape(logitsT)
             if (Orts.product(shape).toInt() != codebookSize + 1) throw EngineException("0.6B decode logits 形状异常：${shape.contentToString()}")
             val type = Orts.tensorType(logitsT, "0.6B decode logits")
@@ -700,12 +967,12 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
                 OnnxJavaType.FLOAT16 -> { val b = logitsT.shortBuffer; b.position(0); for (k in ctx.logits.indices) ctx.logits[k] = Float16.toFloat(b.get()) }
                 else -> throw EngineException("0.6B decode logits 类型异常：$type")
             }
-            readHidden06(r.tensor("slow_hidden", "0.6B decode"), "0.6B slow_hidden")
+            readHidden06(outOf(r, "slow_hidden"), "0.6B slow_hidden")
             val cols = manifest.int("head_dim", 64)
             val heads = manifest.int("n_local_heads", 2)
             for (i in 0 until layers) {
-                updateOne06(r.tensor("key_delta_$i", "0.6B decode cache"), ctx.caches[2 * i], position, 1, heads, cols, "key_delta_$i", ctx.kvDst)
-                updateOne06(r.tensor("value_delta_$i", "0.6B decode cache"), ctx.caches[2 * i + 1], position, 1, heads, cols, "value_delta_$i", ctx.kvDst)
+                updateOne06(outOf(r, ctx.keyNames[i]), ctx.caches[2 * i], position, 1, heads, cols, ctx.keyNames[i], ctx.kvDst)
+                updateOne06(outOf(r, ctx.valueNames[i]), ctx.caches[2 * i + 1], position, 1, heads, cols, ctx.valueNames[i], ctx.kvDst)
             }
             return ctx.logits
         } catch (e: EngineException) {
@@ -753,7 +1020,9 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
         private val cacheTensors: Array<Array<OnnxTensor>> = Array(layers) { i ->
             arrayOf(caches[i][0].createTensor(env, fastKvShape06()), caches[i][1].createTensor(env, fastKvShape06()))
         }
-        val feeds: LinkedHashMap<String, OnnxTensor> = LinkedHashMap<String, OnnxTensor>().also { f ->
+        val keyNames: Array<String> = Array(layers) { "key_delta_$it" }
+        val valueNames: Array<String> = Array(layers) { "value_delta_$it" }
+        val feedsTrue: LinkedHashMap<String, OnnxTensor> = LinkedHashMap<String, OnnxTensor>().also { f ->
             f["slow_hidden"] = hiddenT
             f["token_id"] = tokenT
             f["use_slow_hidden"] = useTrueT
@@ -763,12 +1032,23 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
                 f["cache_value_$i"] = cacheTensors[i][1]
             }
         }
+        val feedsFalse: LinkedHashMap<String, OnnxTensor> = LinkedHashMap<String, OnnxTensor>().also { f ->
+            f["slow_hidden"] = hiddenT
+            f["token_id"] = tokenT
+            f["use_slow_hidden"] = useFalseT
+            f["input_pos"] = posT
+            for (i in 0 until layers) {
+                f["cache_key_$i"] = cacheTensors[i][0]
+                f["cache_value_$i"] = cacheTensors[i][1]
+            }
+        }
         val logits = FloatArray(codebookSize)
 
-        fun input(tokenId: Int, useSlowHidden: Boolean, position: Int) {
+        /** Updates the scalar inputs; returns the feed map for the requested hidden-state flag. */
+        fun feedsFor(tokenId: Int, useSlowHidden: Boolean, position: Int): LinkedHashMap<String, OnnxTensor> {
             tokenBuf.put(0, tokenId.toLong())
             posBuf.put(0, position.toLong())
-            feeds["use_slow_hidden"] = if (useSlowHidden) useTrueT else useFalseT
+            return if (useSlowHidden) feedsTrue else feedsFalse
         }
 
         fun close() {
@@ -787,12 +1067,12 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
 
     private fun fastStep06(ctx: Fast06Ctx, tokenId: Int, useSlowHidden: Boolean, position: Int): FloatArray {
         val layers = ctx.layers
-        ctx.input(tokenId, useSlowHidden, position)
+        val feeds = ctx.feedsFor(tokenId, useSlowHidden, position)
         var result: OrtSession.Result? = null
         try {
-            val r = runOrt(fast, ctx.feeds, "0.6B fast step")
+            val r = runOrt(fast, feeds, "0.6B fast step")
             result = r
-            val logitsT = r.tensor("logits", "0.6B fast step")
+            val logitsT = outOf(r, "logits")
             val logits = ctx.logits
             val shape = Orts.tensorShape(logitsT)
             val total = Orts.product(shape).toInt()
@@ -804,10 +1084,10 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
                 else -> throw EngineException("0.6B fast logits 类型异常：$type")
             }
             for (i in 0 until layers) {
-                val kLabel = "key_delta_$i"
-                val vLabel = "value_delta_$i"
-                updateFast06(r.tensor(kLabel, "0.6B fast cache"), ctx.caches[i][0], position, kLabel, ctx.kvDst)
-                updateFast06(r.tensor(vLabel, "0.6B fast cache"), ctx.caches[i][1], position, vLabel, ctx.kvDst)
+                val kLabel = ctx.keyNames[i]
+                val vLabel = ctx.valueNames[i]
+                updateFast06(outOf(r, kLabel), ctx.caches[i][0], position, kLabel, ctx.kvDst)
+                updateFast06(outOf(r, vLabel), ctx.caches[i][1], position, vLabel, ctx.kvDst)
             }
             return logits
         } catch (e: EngineException) {
@@ -872,6 +1152,9 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
             convStates.zero()
             ssmStates.zero()
         }
+
+        /** Fixed-order buffer view used by the memory snapshot and the disk prefix cache. */
+        fun buffers(): Array<RealBuf> = arrayOf(cacheKeys, cacheValues, convStates, ssmStates)
 
         fun cloneIntoFresh(): Slow01State = Slow01State(
             cacheKeys.duplicate(), cacheValues.duplicate(), convStates.duplicate(), ssmStates.duplicate(),
@@ -952,10 +1235,10 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
         )
     }
 
-    private fun obtainPrefixState(prompt: Array<IntArray>, request: SynthesisRequest, isCancelled: () -> Boolean): Slow01State {
+    private fun obtainPrefixState(prompt: Array<IntArray>, voice: VoiceReference, isCancelled: () -> Boolean): Slow01State {
         val t = prompt[0].size
         val shared = try {
-            promptEncoder.sharedPrefixLength(request.voice.referenceText, request.voice.codes).coerceIn(0, t)
+            promptEncoder.sharedPrefixLength(voice.referenceText, voice.codes).coerceIn(0, t)
         } catch (e: Exception) {
             0
         }
@@ -966,20 +1249,7 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
             state.startPosition = 0
             return state
         }
-        // Key = SHA-256 over the packed prefix columns [11][shared] int64, little-endian (matches numpy tobytes).
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-        val chunk = java.nio.ByteBuffer.allocate(8 * (numCodebooks + 1)).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        for (col in 0 until shared) {
-            chunk.clear()
-            for (r in 0 until numCodebooks + 1) {
-                chunk.putLong(prompt[r][col].toLong())
-                if (chunk.position() == chunk.capacity() || col == shared - 1 && r == numCodebooks) {
-                    digest.update(chunk.array(), 0, chunk.position())
-                    chunk.clear()
-                }
-            }
-        }
-        val key = digest.digest().joinToString("") { "%02x".format(it) }
+        val key = prefixKey(prompt, shared)
         val cached = prefixLock.withLock {
             val hit = prefixCache[key]
             if (hit != null) prefixCache[key] // access order refresh
@@ -990,7 +1260,19 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
             state.startPosition = shared
             return state
         }
-        // Compute the prefix state fresh, then store a private snapshot.
+        // Disk cache: a persisted state from a previous process (or a prewarm) is copied directly into
+        // the working buffers, avoiding the whole reference-prefix prefill.
+        if (prefixDisk.load(key, state.buffers().toList(), shared)) {
+            val snapshot = state.cloneIntoFresh()
+            snapshot.startPosition = shared
+            prefixLock.withLock {
+                if (prefixCache.size >= PREFIX_CACHE_CAPACITY && !prefixCache.containsKey(key)) prefixCache.remove(prefixCache.keys.first())
+                prefixCache[key] = snapshot
+            }
+            state.startPosition = shared
+            return state
+        }
+        // Compute the prefix state fresh, then store a private snapshot (memory + disk).
         state.zero()
         state.startPosition = 0
         for (position in 0 until shared) {
@@ -1003,6 +1285,7 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
             if (prefixCache.size >= PREFIX_CACHE_CAPACITY && !prefixCache.containsKey(key)) prefixCache.remove(prefixCache.keys.first())
             prefixCache[key] = snapshot
         }
+        prefixDisk.saveAsync(key, snapshot.buffers(), shared)
         state.startPosition = shared
         return state
     }
@@ -1035,7 +1318,7 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
         try {
             val r = runOrt(slow, ctx.feeds, "0.1B slow position=$position")
             result = r
-            val logitsT = r.tensor("logits", "0.1B slow")
+            val logitsT = outOf(r, "logits")
             val logits = ctx.logits
             val lShape = Orts.tensorShape(logitsT)
             if (Orts.product(lShape).toInt() != codebookSize + 1) throw EngineException("0.1B slow logits 形状异常：${lShape.contentToString()}")
@@ -1045,7 +1328,7 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
                 OnnxJavaType.FLOAT16 -> { val b = logitsT.shortBuffer; b.position(0); for (k in logits.indices) logits[k] = Float16.toFloat(b.get()) }
                 else -> throw EngineException("0.1B slow logits 类型异常：$lType")
             }
-            val hiddenT = r.tensor("hidden", "0.1B slow")
+            val hiddenT = outOf(r, "hidden")
             val hType = Orts.requireRealDtype(Orts.tensorType(hiddenT, "0.1B slow hidden"), "0.1B hidden")
             val hShape = Orts.tensorShape(hiddenT)
             val hDim = Orts.product(hShape).toInt()
@@ -1056,14 +1339,14 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
             hBuf.readFrom(hiddenT, "0.1B slow hidden")
 
             // Write KV deltas [layers,1,heads,headDim] at [:, :, :, position, :].
-            val kd = r.tensor("key_delta", "0.1B slow")
-            val vd = r.tensor("value_delta", "0.1B slow")
+            val kd = outOf(r, "key_delta")
+            val vd = outOf(r, "value_delta")
             val kvDeltaSize = layers * heads * headDim
             writeSlow01Kv(kd, state.cacheKeys, position, layers, heads, headDim, kvDeltaSize, "key_delta", ctx.kvDst)
             writeSlow01Kv(vd, state.cacheValues, position, layers, heads, headDim, kvDeltaSize, "value_delta", ctx.kvDst)
             // conv/ssm: replaced in place by the next_* outputs (converted to the cached dtype).
-            val nextConv = r.tensor("next_conv_states", "0.1B slow")
-            val nextSsm = r.tensor("next_ssm_states", "0.1B slow")
+            val nextConv = outOf(r, "next_conv_states")
+            val nextSsm = outOf(r, "next_ssm_states")
             state.convStates.readFrom(nextConv, "0.1B next_conv_states")
             state.ssmStates.readFrom(nextSsm, "0.1B next_ssm_states")
             return Slow01Result(logits, HiddenResult(hBuf, hType))
@@ -1127,8 +1410,18 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
             val shape = fastCacheShape01()
             arrayOf(caches[i][0].createTensor(env, shape), caches[i][1].createTensor(env, shape))
         }
-        val feeds: LinkedHashMap<String, OnnxTensor> = linkedMapOf(
+        val keyNames: Array<String> = Array(layers) { "key_delta_$it" }
+        val valueNames: Array<String> = Array(layers) { "value_delta_$it" }
+        val feedsTrue: LinkedHashMap<String, OnnxTensor> = linkedMapOf(
             "slow_hidden" to hiddenT, "token_id" to tokenT, "use_slow_hidden" to useTrueT, "input_pos" to posT,
+        ).also { f ->
+            for (i in 0 until layers) {
+                f["cache_key_$i"] = cacheTensors[i][0]
+                f["cache_value_$i"] = cacheTensors[i][1]
+            }
+        }
+        val feedsFalse: LinkedHashMap<String, OnnxTensor> = linkedMapOf(
+            "slow_hidden" to hiddenT, "token_id" to tokenT, "use_slow_hidden" to useFalseT, "input_pos" to posT,
         ).also { f ->
             for (i in 0 until layers) {
                 f["cache_key_$i"] = cacheTensors[i][0]
@@ -1137,10 +1430,10 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
         }
         val logits = FloatArray(codebookSize)
 
-        fun input(tokenId: Int, useSlowHidden: Boolean, position: Int) {
+        fun feedsFor(tokenId: Int, useSlowHidden: Boolean, position: Int): LinkedHashMap<String, OnnxTensor> {
             tokenBuf.put(0, tokenId.toLong())
             posBuf.put(0, position.toLong())
-            feeds["use_slow_hidden"] = if (useSlowHidden) useTrueT else useFalseT
+            return if (useSlowHidden) feedsTrue else feedsFalse
         }
 
         fun close() {
@@ -1166,12 +1459,12 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
 
     private fun fastStep01(ctx: Fast01Ctx, tokenId: Int, useSlowHidden: Boolean, position: Int): FloatArray {
         val layers = ctx.layers
-        ctx.input(tokenId, useSlowHidden, position)
+        val feeds = ctx.feedsFor(tokenId, useSlowHidden, position)
         var result: OrtSession.Result? = null
         try {
-            val r = runOrt(fast, ctx.feeds, "0.1B fast step position=$position")
+            val r = runOrt(fast, feeds, "0.1B fast step position=$position")
             result = r
-            val logitsT = r.tensor("logits", "0.1B fast")
+            val logitsT = outOf(r, "logits")
             val lShape = Orts.tensorShape(logitsT)
             if (Orts.product(lShape).toInt() != codebookSize) throw EngineException("0.1B fast logits 形状异常：${lShape.contentToString()}")
             val out = ctx.logits
@@ -1182,10 +1475,10 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
                 else -> throw EngineException("0.1B fast logits 类型异常：$lType")
             }
             for (i in 0 until layers) {
-                val kLabel = "key_delta_$i"
-                val vLabel = "value_delta_$i"
-                updateFast01(r.tensor(kLabel, "0.1B fast cache"), ctx.caches[i][0], position, kLabel, ctx.kvDst)
-                updateFast01(r.tensor(vLabel, "0.1B fast cache"), ctx.caches[i][1], position, vLabel, ctx.kvDst)
+                val kLabel = ctx.keyNames[i]
+                val vLabel = ctx.valueNames[i]
+                updateFast01(outOf(r, kLabel), ctx.caches[i][0], position, kLabel, ctx.kvDst)
+                updateFast01(outOf(r, vLabel), ctx.caches[i][1], position, vLabel, ctx.kvDst)
             }
             return out
         } catch (e: EngineException) {
@@ -1251,9 +1544,10 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
         var tensor: OnnxTensor? = null
         var result: OrtSession.Result? = null
         try {
+            val dec = awaitDecoder()
             tensor = requireCreate(OnnxTensor.createTensor(env, codesBuf, longArrayOf(1, numCodebooks.toLong(), f.toLong())), "decoder codes")
-            result = runOrt(decoder, mapOf(decoderInput to tensor), "codec decoder frames=$f")
-            val audioT = result.tensor("audio", "codec decoder")
+            result = runOrt(dec, mapOf(decoderInput to tensor), "codec decoder frames=$f")
+            val audioT = outOf(result, "audio")
             val shape = Orts.tensorShape(audioT)
             val type = Orts.tensorType(audioT, "codec decoder audio")
             val expected = f * hop
@@ -1282,6 +1576,13 @@ class OnnxTtsEngine(override val config: RuntimeConfig) : Audio8TtsEngine {
     }
 
     private fun requireCreate(t: OnnxTensor, context: String): OnnxTensor = t
+
+    /** Result lookup without per-call lambda allocation (hot paths call this dozens of times per frame). */
+    private fun outOf(r: OrtSession.Result, name: String): OnnxTensor {
+        val v = r.get(name)
+        if (v.isEmpty) throw EngineException("ONNX 图没有返回期望的输出 \"$name\"")
+        return v.get() as? OnnxTensor ?: throw EngineException("输出 \"$name\" 不是稠密张量")
+    }
 
     companion object {
         const val SAMPLE_RATE = 44100

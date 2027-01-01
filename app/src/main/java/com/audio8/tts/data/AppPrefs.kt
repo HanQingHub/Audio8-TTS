@@ -47,5 +47,9 @@ class AppPrefs(context: Context) {
         const val KEY_BENCHMARK_AT = "cpu_benchmark_at_ms"
         const val KEY_CURRENT_MODEL = "current_model"
         const val KEY_UPDATE_POLICY = "update_policy"
+
+        /** Last known "model package complete on disk" flags, used to render the first frame without file stats. */
+        const val KEY_LIGHT_INSTALLED = "model_light_installed"
+        const val KEY_QUALITY_INSTALLED = "model_quality_installed"
     }
 }

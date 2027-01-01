@@ -16,7 +16,12 @@ data class RuntimeConfig(
     val threads: Int = 4,
     val backend: InferenceBackend = InferenceBackend.CPU,
     /** "auto" resolves to the precision declared by the official runtime_manifest.json. */
-    val quantization: String = "auto"
+    val quantization: String = "auto",
+    /**
+     * Optional directory for engine-owned caches (persisted attention/SSM prefix states, optimized graph
+     * caches). When null, caches stay in memory only (or next to the model for optimized graphs).
+     */
+    val cacheDir: Path? = null
 )
 
 /** 10 codebook rows, each containing T frames in [0,4096). */
@@ -71,6 +76,12 @@ interface Audio8TtsEngine : AutoCloseable {
     val activeBackend: String
     /** Synchronous blocking inference. Call from a worker thread; cancellation is checked between steps. */
     fun synthesize(request: SynthesisRequest, listener: SynthesisListener = object : SynthesisListener {}, isCancelled: () -> Boolean = { false }): SynthesisResult
+    /**
+     * Precomputes (and, when the engine has a cache directory, persists) the target-independent
+     * reference-voice prefix state so the next [synthesize] with this voice only has to run the
+     * target-text suffix. Blocking; call from a worker thread.
+     */
+    fun warmPrefix(voice: VoiceReference, isCancelled: () -> Boolean = { false }) {}
 }
 
 /** Encoder used only while registering a reference voice. Loads registration/codec_encoder_fp16.onnx. */
