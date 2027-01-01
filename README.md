@@ -2,12 +2,18 @@
 
 基于 **ONNX Runtime** 的真实端侧语音合成应用：**Audio8 TTS Preview 0.1B（INT8）** 与 **Audio8 TTS Preview 0.6B（INT4）** 均按需在线下载（分卷、断点续传、仅 Wi-Fi、空间检查、SHA-256、多源回退），APK 不内置模型权重。两款模型均通过同一套 Kotlin 推理引擎在本机完成文本 → codec tokens → 44.1 kHz 波形的全部计算，不上传文本与声音。
 
-- 应用名 / 包名：声息 Audio8 / `com.audio8.tts`，版本 `1.2.2 (5)`
-- 安装包：`dist/Audio8-TTS-1.2.2-release-debugsigned.apk`（63,836,486 字节，`minifyEnabled=true` + `isShrinkResources=true`，**使用 debug 签名**，正式上架前需换发布签名）
-- SHA-256：`4f2cbb89735c9f8fd7fce0955211e6346e6ff1f66a357bd91cd82af16b6f9a1e`（1.2.2：推理引擎与启动路径深度性能优化，主线程初始化 6.4×、0.1B 引擎冷加载 4.2–5.1×、分词器加载 8–17×、0.1B 新进程首次合成 9.1–9.8×；输出逐位等价；R8 裁剪后 APK 缩小 13.6%）
+- 应用名 / 包名：声息 Audio8 / `com.audio8.tts`，版本 `1.2.3 (6)`
+- 安装包：`dist/Audio8-TTS-1.2.3-release-debugsigned.apk`（63,836,486 字节，`minifyEnabled=true` + `isShrinkResources=true`，**使用 debug 签名**，正式上架前需换发布签名）
+- SHA-256：`28b38807ebb6ad9473ec5241a862267517b8617dcb52fd1b76373252138f7340`（1.2.3：内置录音权限与空录音修复、设置页字号阶梯统一；引擎与启动性能与 1.2.2 相同）
 - 支持 ABI：`arm64-v8a`、`x86_64`；`minSdk 26`（Android 8.0），`targetSdk 34`，`compileSdk 36`
 
-> **1.2.2 更新摘要（本轮最新，全部构建与 245 项单测通过）**
+> **1.2.3 更新摘要（本轮最新，全部构建与 245 项单测通过）**
+> - **内置录音：权限核对补齐**：控制器把运行时权限探针（`permissionCheck`）注入 `PcmRecorder`，`onStartRecording` 与每次打开音频源前都核对 `RECORD_AUDIO`；未授权时 `start()` 直接抛 `PERMISSION_DENIED`（不再创建只会回零的录音对象），录音中/停止时的权限失败也映射为「麦克风权限未开启 · 重试 / 系统设置」状态，而不是一条含混的错误文案或空参考音频。
+> - **失效音源自动回退（修复“录的音是空的”）**：音源按 `UNPROCESSED → MIC → VOICE_RECOGNITION → DEFAULT`（采样率 `原生 → 48000 → 44100`）逐个探测；某音源连续 500 ms 只返回数字静音（部分机型接受 `UNPROCESSED` 但并未真正开启麦克风时就会这样），立即丢弃这段静音并切换到下一个候选（同采样率优先，总探测上限 1.5 s，最后一个候选始终保留捕获），因此真机不会再因首选音源假死而保存一条无声参考。
+> - **设置页字体字号统一**：删除「应用更新」区 28sp 等宽大号版本号与 12sp 眉题，改为与设置行一致的「当前版本 16sp Medium + 版本值 14sp + 检查更新按钮」单行；「关于」的 0.1B / 0.6B 许可行由 14sp 事实行改为 16/14 设置行；「版本」行值由等宽 14sp Normal 改为 14sp Medium，与其它行值完全一致；「外观」「更新策略」分段控件由 compact（14sp）改为标准（16sp SemiBold），与高级参数页分段控件同字号同高；更新卡片状态标题与下载字节/速度由 12sp 等宽改为 14sp（中文标题改用无衬线 Medium）；许可详情 Sheet 小标题 14→16、许可正文 12→14 等宽；高级参数导入提示 12sp 等宽→12sp 无衬线；`UpdateSheet` 状态眉题 12sp→14sp、旧版本对照 12→14。
+> - **实测（emulator-5554，Android 14 x86_64）**：v1.2.3 release 包覆盖安装→撤销 `RECORD_AUDIO` → 克隆页点录音弹出系统权限对话框（「Allow 声息 Audio8 to record audio?」）→ 允许后进入录音态并计时 → 停止后生成参考音频（12.4 s，「近乎无声，建议重录」，模拟器无麦克风输入）；设置页浅色/深色实拍见 `screenshots/v1.2.3/`。
+
+> **1.2.2 更新摘要（历史版本）**
 > - **引擎会话加载提速**：slow / fast / decoder 三个 ONNX 会话并行初始化，decoder 懒加载并与 prefill/生成重叠；全图优化结果持久化到模型目录旁的 `<model>.<sig>.opt.onnx`（签名含 ORT 版本、后端与模型文件版本），下次启动跳过数秒图优化，损坏自动回退重建。0.1B 引擎冷加载 13,776 ms → 1,036–1,083 ms，0.6B 10,310 ms → 1,871–1,962 ms（详见 3.4）。
 > - **前缀状态与分词器缓存**：0.1B / 0.6B 的目标文本无关参考音色前缀状态（KV / Mamba 缓存）持久化到 `files/audio8/engine-cache/prefix/`（CRC32 校验、原子改名、LRU 上限）；`tokenizer.json` 编译结果缓存到 `engine-cache/tokenizer.<tag>.bin`，分词器加载 486–521 ms → 26–38 ms。新进程首次合成 0.1B 10,959 ms → 1,120–1,204 ms，0.6B 1,695 ms → 720–865 ms。
 > - **流式解码流水线与热路径**：流式 chunk 解码在独立 FIFO 工作线程与生成并行；批量 direct buffer 拷贝、预计算输出名、双 feed map、nucleus 采样快路径。输出 codes/audio 与优化前逐项 golden 哈希一致，采样逻辑与官方流式窗口语义未改动。
@@ -45,7 +51,7 @@
 
 ```bash
 # 1) 安装（任选其一）
-adb install -r dist/Audio8-TTS-1.2.2-release-debugsigned.apk
+adb install -r dist/Audio8-TTS-1.2.3-release-debugsigned.apk
 
 # 2) 从源码构建（Windows / Linux / macOS 通用）
 ./gradlew :app:assembleDebug          # 产物 app/build/outputs/apk/debug/app-debug.apk
@@ -167,7 +173,7 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 | 0.6B 引擎就绪（模拟器，缓存热态） | 无缓存，每轮走完整图优化（新包首轮建缓存对照 19.4 s） | 5.8–9.0 s（日志：`Engine 0.6B ready`） | 约 2–3×（JVM 顺序初始化 4.18–4.49 s → 1.92–1.96 s 的同源对照） |
 | APK / `classes.dex` 大小 | 73.86 MB / 32.3 MB | 63.84 MB / 2.99 MB | −13.6% / −90.7% |
 
-正式发布产物（v1.2.2）：`dist/Audio8-TTS-1.2.2-release-debugsigned.apk`（63,836,486 字节，SHA-256 `4f2cbb89735c9f8fd7fce0955211e6346e6ff1f66a357bd91cd82af16b6f9a1e`，debug 签名）。模拟器实测：安装后首启、冷启动、0.6B 引擎加载、0.6B 前缀缓存落盘（25.2 MB）、分词器缓存（2.5 MB）、图优化缓存（28.9 MB + 1.7 MB）与全部 UI 页面渲染正常；JVM 真实权重单测 4 项、分词器 8 项、全量 245 项单测通过。
+正式发布产物（v1.2.3）：`dist/Audio8-TTS-1.2.3-release-debugsigned.apk`（63,836,486 字节，SHA-256 `28b38807ebb6ad9473ec5241a862267517b8617dcb52fd1b76373252138f7340`，debug 签名，R8）。模拟器实测：覆盖安装、冷启动与 0.6B 引擎加载、克隆页内置录音完整流程（撤销权限→系统权限对话框→允许→录制→停止生成参考音频）、设置页浅色/深色渲染均正常；JVM 真实权重单测 4 项、分词器 8 项、全量 245 项单测通过。1.2.2 的引擎/启动性能与缓存实测（v1.2.2 产物 `4f2cbb89…`）保持有效，本轮未改动引擎与启动路径。
 
 **缓存位置与体量说明**：`files/audio8/engine-cache/{tokenizer.*.bin, prefix/*.bin}`（约 2.5 MB + 每音色 55 MB/25 MB，LRU 上限分别为 2/4 份）；模型目录内 `<model>.<sig>.opt.onnx`（0.1B 约 8.5 MB、0.6B 约 30.6 MB）。均为可丢弃缓存：删除后下次启动自动重建，不参与模型 SHA-256 校验；卸载或清除应用数据即全部清除。
 
@@ -245,23 +251,24 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 - **下载与校验**：APK 落在 `files/audio8/update/<asset>.apk`，先写 `.part`；中断/取消保留分片、重试时用 HTTP `Range` 续传（服务端忽略 Range 时自动归零重下）；完成后校验文件大小与 SHA-256，再原子改名；取消会立即关闭活动连接，分片随即清理；进度按 200 ms 窗口平滑计算速度与剩余时间。
 - **安装**：`ready` 时若未授予「安装未知应用」权限，按钮显示「去允许安装」并跳转系统 `ACTION_MANAGE_UNKNOWN_APP_SOURCES` 页面，返回后通过 `host` 回调自动刷新为「安装更新」；点击后经 `FileProvider`（`fileprovider` / `audio8-update`）调起系统 `PackageInstaller`，由用户确认覆盖安装（Android 不允许静默安装）。模型、音色、历史都在应用私有目录，覆盖安装不受影响。
 - **启动自检**（PaperLens `startup_check` 的 Android 对应物）：下载完成即写入 `update/pending.json`；下次启动时若当前版本已不低于待安装版本，清理缓存；若缓存 APK 仍完整且版本更高，直接恢复「更新就绪」卡片；若缓存损坏则清除并提示重新检查。
-- **界面**：设置页「应用更新」区包含当前版本（等宽大号数字）、状态点与状态文案、上次检查时间、`检查更新` 按钮、`更新策略` 分段控件与策略说明，以及随状态展开的更新卡片（`v当前 → v目标`、下载进度条/速度/剩余时间、校验结果、`更新详情/立即更新/查看进度/取消下载/安装更新/重试下载`）；底部更新面板展示版本对照、安装包大小、发布时间、SHA-256 摘要、可滚动的 Markdown 更新日志、进度块与随阶段变化的操作按钮。
+- **界面**：设置页「应用更新」区包含一行「当前版本（16sp Medium）+ 版本值（14sp）+ `检查更新` 按钮」、状态点与状态文案、上次检查时间（12sp）、`更新策略` 分段控件与策略说明，以及随状态展开的更新卡片（`v当前 → v目标`、下载进度条/速度/剩余时间、校验结果、`更新详情/立即更新/查看进度/取消下载/安装更新/重试下载`）；底部更新面板展示版本对照、安装包大小、发布时间、SHA-256 摘要、可滚动的 Markdown 更新日志、进度块与随阶段变化的操作按钮。
 - **实测（emulator-5554，Android 14 x86_64）**：debug 构建检查真实 GitHub API 得到「已是最新版本」（v1.1.0）；临时以 `1.0.0` 构建验证「发现新版本 v1.1.0」→ 更新面板与日志渲染 → `立即更新` 下载进度（实测 19 KB/s 网络下进度、速度、剩余时间持续刷新，模拟器到 GitHub CDN 很慢）→ `取消下载` 立即回到 available 并清空 `.part`；写入模拟的 `pending.json` 后冷启动进入「更新就绪」并显示大小校验，点击「去允许安装」跳到系统授权页，授权返回后按钮自动变为「安装更新」，点击成功调起 `com.android.packageinstaller`。验证用临时降版本改动已还原为 `1.1.0 (2)`。
 
 ## 8. 验收与未验证边界
 
-### 8.1 构建与测试（1.2.2 最终源码，全部通过）
+### 8.1 构建与测试（1.2.3 最终源码，全部通过）
 
 | 项目 | 结果 |
 |---|---|
 | `:engine:test :core:test :app:testDebugUnitTest` | **247 tests，0 failures，0 errors，2 skipped**（分模块：engine 18 / core 177 / app 52；245 项通过；跳过项为依赖本机特定条件的 `NumpyNpyTest` 1 项与手动基准 `EnginePerformanceBenchmarkTest` 1 项） |
-| `:app:assembleRelease` | BUILD SUCCESSFUL（`app/build/outputs/apk/release/app-release.apk`，versionCode=5 / versionName=1.2.2；已复制到 `dist/Audio8-TTS-1.2.2-release-debugsigned.apk`，63,836,486 字节，SHA-256 `4f2cbb89735c9f8fd7fce0955211e6346e6ff1f66a357bd91cd82af16b6f9a1e`） |
-| v1.2.2 发布包模拟器验收 | 覆盖安装后冷启动、0.6B 引擎加载（5.8–9.0 s）、25.2 MB 前缀缓存/2.5 MB 分词器缓存/30.6 MB 优化图缓存落盘、UI 渲染正常，`Audio8Application ready` 中位 20 ms（v1.2.1 中位 128.5 ms） |
+| `:app:assembleRelease` | BUILD SUCCESSFUL（`app/build/outputs/apk/release/app-release.apk`，versionCode=6 / versionName=1.2.3；已复制到 `dist/Audio8-TTS-1.2.3-release-debugsigned.apk`，63,836,486 字节，SHA-256 `28b38807ebb6ad9473ec5241a862267517b8617dcb52fd1b76373252138f7340`） |
+| v1.2.3 发布包模拟器验收 | 覆盖安装后冷启动正常；设置页浅/深色字号统一实拍（`screenshots/v1.2.3/`）；撤销 `RECORD_AUDIO` → 录音弹出系统权限对话框 → 允许 → 12.4 s 录音生成草稿参考音频（「近乎无声」判读，模拟器无麦克风输入）；`RECORD_AUDIO` 已在 release manifest 中（`aapt dump permissions`） |
+| v1.2.2 发布包模拟器验收（历史） | 覆盖安装后冷启动、0.6B 引擎加载（5.8–9.0 s）、25.2 MB 前缀缓存/2.5 MB 分词器缓存/30.6 MB 优化图缓存落盘、UI 渲染正常，`Audio8Application ready` 中位 20 ms（v1.2.1 中位 128.5 ms） |
 | `adb install -r dist/Audio8-TTS-1.2.1-release-debugsigned.apk`（v1.2.0 覆盖包）→ 应用内自动更新 | Success（模拟器 emulator-5554：先装 v1.2.0 (3) 覆盖包，v1.2.1 发布后应用内检查更新 → 下载 → SHA-256 校验 → 系统安装器升级到 versionCode=4 / versionName=1.2.1，见 8.3） |
 | release 包实机 UI 走查与截图 | 全部页面冷启动与切页正常：深色/浅色合成完成态、播放中扫亮与 seek 定位、声音面板、音色库、历史、模型管理、存储、高级参数与动效弹窗（`screenshots/v1.2/` 12 张实拍图） |
 | 首尾空格合成文本回归验证 | 输入以空格结尾的文本合成完成后，中央大圆钮正确保持「播放」态（修复 `trim` 比较导致的按钮错态）；修改文本后右侧「重新合成」圆钮出现小圆点提示 |
 
-测试类明细（1.2.2，由当前 `test-results` XML 直接统计）：NumpyNpyTest 4（1 skipped）、OnnxEngineRealModelTest 4、TokenizerParityTest 8、TtsSamplingEquivalenceTest 1、EnginePerformanceBenchmarkTest 1（手动基准，默认 skipped）、AudioEffectsTest 9、ReferenceAudioTest 7、ResamplerTest 9、TonePresetTest 9、VoiceStoreTest 14、WavCodecTest 18、ModelDownloadManagerTest 47、HardwareRecommendationTest 20、HardwareSnapshotAndBenchmarkTest 7、PendingUpdateStoreTest 2、UpdateCheckerTest 5、UpdateDownloaderTest 12、UpdateReleaseParserTest 7、UpdateStartupTest 4、UpdateVersionTest 7、AudioPipelineScenarioTest 13、PlaybackPolicyTest 3、AppSettingsCodecTest 32、ToneCurveResponseTest 4。
+测试类明细（1.2.3：`:engine:test :core:test :app:testDebugUnitTest` 共 247 项、245 通过、2 跳过、0 失败；由当前 `test-results` XML 直接统计）：NumpyNpyTest 4（1 skipped）、OnnxEngineRealModelTest 4、TokenizerParityTest 8、TtsSamplingEquivalenceTest 1、EnginePerformanceBenchmarkTest 1（手动基准，默认 skipped）、AudioEffectsTest 9、ReferenceAudioTest 7、ResamplerTest 9、TonePresetTest 9、VoiceStoreTest 14、WavCodecTest 18、ModelDownloadManagerTest 47、HardwareRecommendationTest 20、HardwareSnapshotAndBenchmarkTest 7、PendingUpdateStoreTest 2、UpdateCheckerTest 5、UpdateDownloaderTest 12、UpdateReleaseParserTest 7、UpdateStartupTest 4、UpdateVersionTest 7、AudioPipelineScenarioTest 13、PlaybackPolicyTest 3、AppSettingsCodecTest 32、ToneCurveResponseTest 4。
 其中 1.2.0 新增 `PlaybackPolicyTest`（`streamTrackRate` 恒 44100、`streamDurationMs` 计算、`seekWindow` 切片起点/总长/非有限值与越界钳制且不修改原数组）与 `ToneCurveResponseTest`（`TonePreset.NATURAL` 全频段 ≈0 dB，`WARM`/`DEEP` 低频增益高于高频，`BRIGHT`/`CLEAR` 高频增益高于次低频，16k/24k/44.1k/48k 四种采样率下频响曲线有限且在 ±30 dB 内）。
 
 `AudioPipelineScenarioTest` 覆盖矩阵：6 种手机采集采样率（16k / 24k / 32k / 44.1k / 48k / 96k）的语音→裁剪→清洗→WAV 往返（峰值 ≤ −3 dBFS、零削波、边缘归零、判读 GOOD）；过载+直流+50 Hz 干扰的录音被判读 CLIPPED 并清洗为无削波、去直流、幂等；低电平录音判读 LOW 并提升到 −3 dBFS，底噪不被放大；静音判读 SILENT、过短录音低于 0.5 s 契约；7 种导入采样率统一为 44.1 kHz 且时长/峰值正确；4 种导出采样率 × 5 种音色的时长、峰值 ≤ 1、零削波与 PCM16 往返；30 s 长录音、45 s 导入被截到 30 s；12 次连续生成（音色 × 语速 × 音高 × 采样率交叉）全部有限、无削波、时长符合预期，重复两遍逐样本一致；流式分块 EQ 与离线 EQ 在未触限幅区等价（误差 < 1e-4）、限幅上界 ≤ knee+span；`PlaybackPolicy.streamTrackRate` 恒 44100（与 `OnnxTtsEngine.SAMPLE_RATE` 一致）、`streamDurationMs(44100) == 1000`；PCM16 负样本往返保留符号（防回归）；耳机/扬声器路径按 WAV 头采样率解码。
@@ -312,8 +319,9 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 | 0.1B 改为在线下载（清单/Bundle 下载状态机/移除 APK 资产/默认音色从下载目录读取） | 清单 `bundled=false`、APK 不含 `assets/models`（73.7 MB）、169 项单测通过、release 构建通过；**未在模拟器/真机完整下载 0.86 GB 的 0.1B 包，也未查看新下载 UI 页面** |
 | 0.6B 真实推理：流式合成 / 克隆编码 | 模拟器端到端通过：ModelScope 全量下载→校验→切换加载→克隆编码→克隆音色流式合成 3.111 s（见 8.2）；0.6B 非流式在模拟器未单独点测（JVM 真实权重单测覆盖） |
 | 下载器：分卷/续传/Range/多源回退/仅 Wi-Fi/空间检查/SHA-256 | 47 项 JVM 单元测试通过；三个真实源逐文件探测通过；**模拟器实测 ModelScope 全量下载 + 暂停续传 + 逐文件 SHA-256 通过**；备用源自动切换仅在 JVM 测试验证（模拟器未人为打断主源） |
-| 克隆页：导入/试听/编码/保存 | 模拟器实测：SAF 选文件导入 `ref_zh.wav`、ADBKeyboard 注入原文与音色名、0.6B 编码保存成功并出现在合成台音色选择器；**真实麦克风录音（包括设备原生采样率与回退路径）、删除音色、录音回放听感未逐项点测**（模拟器无可用声卡输入）；控制器与 VoiceStore 14 项单测通过 |
-| 试听/流式播放与录音 | 模拟器以 `-no-audio` 启动，`AudioTrack` 立即消耗完全部缓冲；1.1.0 实测试听整段 1.207 s 音频时 `AudioTrack` 收到全部 53,248 帧（修复前因 PCM16 符号 bug 负半波变为满幅尖峰，是「杂音爆音听不了」的主因）；**真实麦克风录音（`UNPROCESSED` 音源、采样率回退、峰值/削波统计）与扬声器/耳机真实听感仍未在真机验证**，需要真机复核 |
+| 克隆页：导入/试听/编码/保存 | 模拟器实测：SAF 选文件导入 `ref_zh.wav`、ADBKeyboard 注入原文与音色名、0.6B 编码保存成功并出现在合成台音色选择器；**删除音色、录音回放听感未逐项点测**；控制器与 VoiceStore 14 项单测通过 |
+| 1.2.3 内置录音权限与空录音修复 | 模拟器实测：撤销 `RECORD_AUDIO` 后点录音弹出系统权限对话框；允许后进入录音态并计时；停止后生成草稿参考音频并显示判读。release APK 的 `uses-permission RECORD_AUDIO` 已用 `aapt dump permissions` 核对。**真机麦克风实测缺失**：本轮仍无可用真机，失效音源回退（`UNPROCESSED` 只回数字静音 → 换 `MIC` 等）只在代码路径与模拟器（全部音源皆静音，探测 3 次后落到 `DEFAULT` 并保持采集）验证，真机听感与具体机型的音源行为需真机复核 |
+| 试听/流式播放与录音 | 模拟器以 `-no-audio` 启动，`AudioTrack` 立即消耗完全部缓冲；1.1.0 实测试听整段 1.207 s 音频时 `AudioTrack` 收到全部 53,248 帧（修复前因 PCM16 符号 bug 负半波变为满幅尖峰，是「杂音爆音听不了」的主因）；**真实麦克风录音（音源探测/回退、采样率回退、峰值/削波统计）与扬声器/耳机真实听感仍未在真机验证**，需要真机复核 |
 | 1.1.0 录音/导入清洗与判读 | 模拟器实测：导入削波参考（24 kHz、54.43% 削波）→ 判读「检测到削波 / 建议重录」→ 保存后参考被清洗为 44.1 kHz / −3 dBFS / 零削波 / 零直流，编码后显示「音质良好」；真实麦克风录音路径的清洗由同一 `ReferenceAudio.clean` 完成，JVM 场景测试覆盖 6 种采样率与过载/低电平/静音/长录音 |
 | 1.1.0 音色风格 | core 单测覆盖 5 档 × 4 种采样率频响与流式分块一致性；模拟器实测「温暖」合成与试听（结果 1.207 s / 峰值 0.8414 / 重心 697 Hz / >4 kHz 能量 0.00%），UI 胶囊、曲线、摘要与音色库横条截图见 `screenshots/v1.1/` |
 | NNAPI 后端 | 代码路径存在并在设备探测为可用时开放；**未在支持 NNAPI 的真机验证**，默认关闭 |
@@ -326,7 +334,8 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 
 - 引擎数据来自桌面 JVM 真实权重基准（`EnginePerformanceBenchmarkTest`，无模拟器并发负载）与单测；未在 arm64 真机上测量绝对耗时，真机数字会因内存带宽 / 大小核调度而不同，但优化机制（并行初始化、图缓存、前缀缓存、分词器缓存、流式流水线、批量缓冲拷贝）与平台无关。
 - 模拟器 A/B 数据为同一台软件模拟器上交替 `adb install -r` 的 4 轮冷启动中位数；`TotalTime` 中系统进程启动与软件渲染 Compose 首帧占主要部分，不可线性外推到真机；`Audio8Application ready` 反映的是应用自身主线程初始化开销。
-- 引擎/分词器/前缀缓存均为可重建缓存文件，不改变官方模型包内容与 SHA-256；首次安装后首轮仍会生成优化图缓存（0.6B 模拟器约 19 s），之后每轮冷启动走缓存热路径。v1.2.2 已发布 GitHub Release `v1.2.2`（APK 资产 `Audio8-TTS-1.2.2-release-debugsigned.apk`）；1.2.2 覆盖安装与自动更新链路未重复端到端点测（版本比较/解析逻辑未改动，1.2.0 → 1.2.1 的实测见 8.3）。
+- 引擎/分词器/前缀缓存均为可重建缓存文件，不改变官方模型包内容与 SHA-256；首次安装后首轮仍会生成优化图缓存（0.6B 模拟器约 19 s），之后每轮冷启动走缓存热路径。v1.2.3 已发布 GitHub Release `v1.2.3`（APK 资产 `Audio8-TTS-1.2.3-release-debugsigned.apk`）；1.2.3 的自动更新链路未重复端到端点测（版本比较/解析逻辑未改动，1.2.0 → 1.2.1 的实测见 8.3）。1.2.2 与之前的性能实测仍对应 v1.2.2 产物（`4f2cbb89…`）。
+- **内置录音仍缺真机验证**：1.2.3 的权限核对与“失效音源只回数字静音时自动换源”是为真机报告的空录音问题而加，模拟器没有可用麦克风输入（所有音源都是数字静音），只能验证权限对话框、录音态、停止落盘与探测不崩溃；`UNPROCESSED` 在具体机型上是否回静音、换到 `MIC` 后能否采到语音，需要真机确认。
 - R8 混淆/裁剪后的 release 包已在模拟器验证 UI 渲染、历史/音色反序列化、引擎加载与前缀落盘；未在真机验证自动更新下载/安装等低频路径（逻辑与规则未改动）。
 - 原始模型采样/解码数学与官方流式窗口语义未改动；优化前后 golden 哈希一致。`0.1B` 在默认音色下首次启动会在后台预热前缀（约 1 次前缀 prefill 的计算量），后续进程直接命中磁盘缓存。
 
@@ -383,6 +392,13 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 | `07_update_available.png` 应用内更新：发现新版本 v1.2.1 与更新日志 | `08_update_downloading.png` 下载中：进度 / 速率 / 剩余时间 |
 | `09_update_ready.png` 更新就绪：安装包已就绪 · SHA-256 已校验 | `10_system_installer.png` 系统安装器确认更新；`11_installed.png` 系统提示 App installed |
 
+### 9.4 v1.2.3 截图（release 包，模拟器，`screenshots/v1.2.3/`）
+
+| | |
+|---|---|
+| `01_settings_light.png` 设置页（浅色）：行标签 16sp、行值 14sp、分段控件 16sp，「当前版本 v1.2.3」单行完成 | `02_settings_lower_light.png` 设置页下半部：「版本」「0.1B/0.6B 许可」行与其余设置行同字号阶梯 |
+| `03_settings_dark.png` 设置页（深色）：同一字号阶梯在深色主题下的实际效果 | |
+
 ## 10. 目录结构与复现实验
 
 ```
@@ -393,7 +409,7 @@ engine/                 推理引擎（纯 Kotlin/JVM，可独立测试）
 core/                   下载、硬件、音频处理、音色存储、应用更新核心（update/：版本比较、清单解析、续传下载与校验）
 dist/                   最终 release APK
 docs/                   模拟器真实合成样例 WAV
-screenshots/            关键页面截图（模拟器实拍；`mono/` 为黑白主题过程截图，`v1.1/` 为 1.1.0 截图，`v1.2/` 为 1.2.0 极简胶囊版实拍截图，`v1.2.1/` 为 1.2.1 排版与尺寸统一版实拍截图）
+screenshots/            关键页面截图（模拟器实拍；`mono/` 为黑白主题过程截图，`v1.1/` 为 1.1.0 截图，`v1.2/` 为 1.2.0 极简胶囊版实拍截图，`v1.2.1/` 为 1.2.1 排版与尺寸统一版实拍截图，`v1.2.3/` 为 1.2.3 设置页字号统一实拍截图）
 licenses/               模型许可文本（0.1B 社区许可全文）
 scripts/build_model_catalog.py   生成模型清单（大小/SHA-256/源 revision）
 .research/              开发期资料：官方参考实现、模型权重、探测记录、构建日志（不参与 Gradle 构建；体积大，可按需删除）

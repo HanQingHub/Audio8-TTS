@@ -80,18 +80,25 @@ private fun UpdateOverview(update: UpdateState, actions: Audio8Actions) {
     val busy = update.phase == UpdatePhase.CHECKING || update.phase == UpdatePhase.DOWNLOADING
     val failed = update.phase == UpdatePhase.ERROR
 
-    Column(Modifier.fillMaxWidth().padding(vertical = MonoDimens.spaceL)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("当前版本", style = MonoType.meta, color = c.fgSecondary)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "v${update.currentVersion}",
-                    style = MonoType.monoTitle,
-                    color = c.fg,
-                    maxLines = 1,
-                )
-            }
+    Column(Modifier.fillMaxWidth().padding(bottom = MonoDimens.spaceM)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = MonoDimens.rowHeight),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "当前版本",
+                style = MonoType.bodyMedium,
+                color = c.fg,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "v${update.currentVersion}",
+                style = MonoType.label,
+                color = c.fgSecondary,
+                maxLines = 1,
+                softWrap = false,
+            )
             Spacer(Modifier.width(MonoDimens.spaceM))
             MonoSecondaryButton(
                 text = if (update.phase == UpdatePhase.CHECKING) "检查中" else "检查更新",
@@ -101,7 +108,7 @@ private fun UpdateOverview(update: UpdateState, actions: Audio8Actions) {
                 contentDescription = "检查更新",
             )
         }
-        Spacer(Modifier.height(MonoDimens.spaceM))
+        Spacer(Modifier.height(MonoDimens.spaceXS))
         Row(verticalAlignment = Alignment.CenterVertically) {
             MonoPulseDot(
                 pulsing = busy,
@@ -164,7 +171,6 @@ private fun UpdatePolicyRow(update: UpdateState, actions: Audio8Actions) {
             options = UpdatePolicy.entries.map { it.label },
             selectedIndex = UpdatePolicy.entries.indexOf(update.policy).coerceAtLeast(0),
             onSelect = { index -> actions.onSetUpdatePolicy(UpdatePolicy.entries[index]) },
-            compact = true,
             modifier = Modifier.fillMaxWidth().selectableGroup(),
         )
     }
@@ -187,13 +193,13 @@ private fun UpdateCard(update: UpdateState, actions: Audio8Actions) {
             Column(Modifier.weight(1f)) {
                 Text(
                     text = cardEyebrow(update.phase),
-                    style = MonoType.monoSmall,
+                    style = MonoType.label,
                     color = if (update.phase == UpdatePhase.ERROR) c.danger else c.fgSecondary,
                 )
                 Spacer(Modifier.height(MonoDimens.spaceXS))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("v${update.currentVersion}", style = MonoType.monoSmall, color = c.fgTertiary, maxLines = 1)
-                    Text(" → ", style = MonoType.monoSmall, color = c.fgTertiary)
+                    Text("v${update.currentVersion}", style = MonoType.mono, color = c.fgTertiary, maxLines = 1)
+                    Text(" → ", style = MonoType.mono, color = c.fgTertiary)
                     Text(
                         text = "v${info.version}",
                         style = MonoType.monoValue,
@@ -224,7 +230,7 @@ private fun UpdateCard(update: UpdateState, actions: Audio8Actions) {
                     } else {
                         UiFormat.bytes(update.downloadedBytes)
                     },
-                    style = MonoType.monoSmall,
+                    style = MonoType.mono,
                     color = c.fgSecondary,
                     modifier = Modifier.weight(1f),
                 )
@@ -234,7 +240,7 @@ private fun UpdateCard(update: UpdateState, actions: Audio8Actions) {
                             append(UiFormat.speed(update.speedBytesPerSec))
                             update.etaSeconds?.let { append(" · 剩余 ${UiFormat.eta(it)}") }
                         },
-                        style = MonoType.monoSmall,
+                        style = MonoType.mono,
                         color = c.fgSecondary,
                         maxLines = 1,
                     )

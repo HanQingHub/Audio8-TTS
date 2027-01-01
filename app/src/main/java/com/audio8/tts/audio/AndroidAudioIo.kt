@@ -84,11 +84,18 @@ fun interface PcmChunkSink {
  * called from any thread and is idempotent. A startup or runtime failure is
  * delivered to [errorListener] (when set) on the worker thread and makes
  * [stop] throw [AudioIoException] rather than returning partial audio.
+ *
+ * Sources are probed in quality order (UNPROCESSED → MIC → VOICE_RECOGNITION → DEFAULT).
+ * When a source opens but delivers only digital silence for the first
+ * [SILENCE_PROBE_MS] of capture, the recorder drops that dead take and continues on the
+ * next source instead of saving an empty reference recording.
  */
 class PcmRecorder @JvmOverloads constructor(
     val sampleRate: Int = 44100,
     private val maxDurationSeconds: Double = 30.0,
     private val errorListener: RecorderErrorListener? = null,
+    /** Runtime-permission probe owned by the host; false fails [start] with PERMISSION_DENIED. */
+    private val permissionCheck: () -> Boolean = { true },
 ) {
     private enum class State { IDLE, RECORDING, STOPPED, RELEASED }
 
@@ -142,12 +149,17 @@ class PcmRecorder @JvmOverloads constructor(
     @SuppressLint("MissingPermission")
     fun start() {
         val created: AudioRecord
+        val pickedPlan: CapturePlan
+        val fallbackPlans: List<CapturePlan>
         synchronized(lock) {
             when (state) {
                 State.RECORDING -> throw AudioIoException(AudioIoError.PLAYER_BUSY, "Recorder is already recording")
                 State.RELEASED -> throw AudioIoException(AudioIoError.RELEASED, "Recorder has been released")
                 else -> Unit
             }
+            // The host owns the runtime request, but the recorder verifies the grant too, so a
+            // missing permission fails fast instead of opening a source that only yields silence.
+            if (!permissionCheck()) throw permissionError(SecurityException("RECORD_AUDIO permission is not granted"))
             // Preferred capture chain, best for a clean voice reference first:
             // UNPROCESSED (raw mic, no AGC/NS when the device exposes it) → MIC → VOICE_RECOGNITION
             // → DEFAULT. Vendor "voice" pipelines often add AGC + noise suppression that pump or hiss,
@@ -160,55 +172,57 @@ class PcmRecorder @JvmOverloads constructor(
                 MediaRecorder.AudioSource.DEFAULT,
             )
             val rateCandidates = intArrayOf(sampleRate, 48000, 44100).distinct()
+            val plans = ArrayList<CapturePlan>(rateCandidates.size * sources.size)
+            for (rate in rateCandidates) for (source in sources) plans.add(CapturePlan(rate, source))
             var picked: AudioRecord? = null
-            var pickedRate = sampleRate
+            var pickedIndex = -1
             var lastError: Exception? = null
-            outer@ for (rate in rateCandidates) {
+            for ((index, plan) in plans.withIndex()) {
                 val minBuffer = AudioRecord.getMinBufferSize(
-                    rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                    plan.rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
                 )
                 if (minBuffer <= 0) {
                     if (lastError == null) {
-                        lastError = AudioIoException(AudioIoError.INVALID_ARGUMENT, "AudioRecord does not support ${rate} Hz mono PCM16 (code $minBuffer)")
+                        lastError = AudioIoException(AudioIoError.INVALID_ARGUMENT, "AudioRecord does not support ${plan.rate} Hz mono PCM16 (code $minBuffer)")
                     }
                     continue
                 }
                 // Generous capture buffer (>= 0.5 s and 4x the minimum) so a briefly slow reader
                 // never overruns the audio HAL and drops frames while recording a reference voice.
-                val bufferBytes = maxOf(minBuffer * 4, rate * 2 / 2)
-                for (source in sources) {
-                    try {
-                        val candidate = AudioRecord(
-                            source,
-                            rate,
-                            AudioFormat.CHANNEL_IN_MONO,
-                            AudioFormat.ENCODING_PCM_16BIT,
-                            bufferBytes,
-                        )
-                        if (candidate.state != AudioRecord.STATE_INITIALIZED) {
-                            val s = candidate.state
-                            runCatching { candidate.release() }
-                            lastError = AudioIoException(AudioIoError.RECORDER_INIT_FAILED, "AudioRecord failed to initialize (state $s); the microphone may be busy")
-                            continue
-                        }
-                        picked = candidate
-                        pickedRate = rate
-                        break@outer
-                    } catch (e: SecurityException) {
-                        throw permissionError(e)
-                    } catch (e: AudioIoException) {
-                        lastError = e
-                    } catch (e: IllegalArgumentException) {
-                        lastError = AudioIoException(AudioIoError.INVALID_ARGUMENT, "AudioRecord rejected the configuration: ${e.message}", e)
-                    } catch (e: UnsupportedOperationException) {
-                        lastError = AudioIoException(AudioIoError.INVALID_ARGUMENT, "AudioRecord configuration is not supported: ${e.message}", e)
-                    } catch (e: Exception) {
-                        lastError = AudioIoException(AudioIoError.RECORDER_INIT_FAILED, "Could not create AudioRecord: ${e.message}", e)
+                val bufferBytes = maxOf(minBuffer * 4, plan.rate * 2 / 2)
+                try {
+                    val candidate = AudioRecord(
+                        plan.source,
+                        plan.rate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        bufferBytes,
+                    )
+                    if (candidate.state != AudioRecord.STATE_INITIALIZED) {
+                        val s = candidate.state
+                        runCatching { candidate.release() }
+                        lastError = AudioIoException(AudioIoError.RECORDER_INIT_FAILED, "AudioRecord failed to initialize (state $s); the microphone may be busy")
+                        continue
                     }
+                    picked = candidate
+                    pickedIndex = index
+                    break
+                } catch (e: SecurityException) {
+                    throw permissionError(e)
+                } catch (e: AudioIoException) {
+                    lastError = e
+                } catch (e: IllegalArgumentException) {
+                    lastError = AudioIoException(AudioIoError.INVALID_ARGUMENT, "AudioRecord rejected the configuration: ${e.message}", e)
+                } catch (e: UnsupportedOperationException) {
+                    lastError = AudioIoException(AudioIoError.INVALID_ARGUMENT, "AudioRecord configuration is not supported: ${e.message}", e)
+                } catch (e: Exception) {
+                    lastError = AudioIoException(AudioIoError.RECORDER_INIT_FAILED, "Could not create AudioRecord: ${e.message}", e)
                 }
             }
             created = picked ?: throw (lastError ?: AudioIoException(AudioIoError.RECORDER_INIT_FAILED, "Could not create AudioRecord"))
-            activeSampleRate = pickedRate
+            pickedPlan = plans[pickedIndex]
+            fallbackPlans = plans.subList(pickedIndex + 1, plans.size).toList()
+            activeSampleRate = pickedPlan.rate
             samples = FloatArray(0)
             levelValue = 0f
             peakHold = 0f
@@ -221,7 +235,7 @@ class PcmRecorder @JvmOverloads constructor(
             finished = false
             record = created
             state = State.RECORDING
-            worker = thread(name = "audio8-recorder", isDaemon = true, start = true) { captureLoop(created, pickedRate) }
+            worker = thread(name = "audio8-recorder", isDaemon = true, start = true) { captureLoop(created, pickedPlan, fallbackPlans) }
         }
     }
 
@@ -297,82 +311,107 @@ class PcmRecorder @JvmOverloads constructor(
         if (joinTarget != null) joinWithoutSelf(joinTarget)
     }
 
-    private fun captureLoop(recorder: AudioRecord, rate: Int) {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
-        var failure: AudioIoException? = null
-        val targetFrames = (rate * maxDurationSeconds).toLong().coerceAtLeast(1L)
-        var total = 0L
+    /** One (sample rate, audio source) pairing the capture worker can open. */
+    private data class CapturePlan(val rate: Int, val source: Int)
+
+    /** A successfully opened fallback candidate plus its position in the fallback list. */
+    private class OpenedPlan(val plan: CapturePlan, val record: AudioRecord, val index: Int)
+
+    private enum class PlanEnd { STOPPED, SILENT_SWITCH, FAILED }
+
+    private class PlanResult(val end: PlanEnd, val error: AudioIoException? = null)
+
+    /** Frames captured so far plus peak / clipping statistics, shared across plan attempts. */
+    private class CaptureState {
+        var total = 0
         var peak = 0f
         var clipped = 0
+        var capturedFrames = 0L
+        var elapsedMs = 0.0
         var readBuffer: ShortArray? = null
+        /** Set as soon as any candidate delivers a non-zero sample; disables dead-source probing. */
+        var locked = false
+        /** Total time already spent probing silent candidates, so a muted mic cannot delay capture forever. */
+        var probeMs = 0.0
+        private var markTotal = 0
+        private var markPeak = 0f
+        private var markClipped = 0
+        private var markFrames = 0L
+        private var markElapsedMs = 0.0
+
+        fun mark() {
+            markTotal = total
+            markPeak = peak
+            markClipped = clipped
+            markFrames = capturedFrames
+            markElapsedMs = elapsedMs
+        }
+
+        fun revert() {
+            total = markTotal
+            peak = markPeak
+            clipped = markClipped
+            capturedFrames = markFrames
+            elapsedMs = markElapsedMs
+        }
+    }
+
+    private fun captureLoop(initial: AudioRecord, initialPlan: CapturePlan, fallbacks: List<CapturePlan>) {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+        var failure: AudioIoException? = null
+        val cap = CaptureState()
+        var recorder: AudioRecord? = initial
+        var plan = initialPlan
+        var nextFallback = 0
         try {
-            val nativeStartError = runCatching { recorder.startRecording() }.exceptionOrNull()
-            if (nativeStartError != null) {
-                failure = classifyStartFailure(nativeStartError)
-            } else if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                failure = AudioIoException(AudioIoError.RECORDER_START_FAILED, "AudioRecord did not enter the recording state")
-            }
-            while (failure == null) {
-                if (shouldStop()) break
-                val remaining = targetFrames - total
-                if (remaining <= 0) break
-                val wanted = minOf(remaining, READ_FRAMES.toLong()).toInt()
-                if (readBuffer == null) readBuffer = ShortArray(wanted)
-                val count = try {
-                    recorder.read(readBuffer, 0, wanted, AudioRecord.READ_BLOCKING)
-                } catch (e: SecurityException) {
-                    failure = permissionError(e)
-                    break
-                } catch (e: IllegalStateException) {
-                    failure = AudioIoException(AudioIoError.RECORDER_READ_FAILED, "Microphone is no longer readable: ${e.message}", e)
-                    break
-                } catch (e: RuntimeException) {
-                    failure = AudioIoException(AudioIoError.RECORDER_READ_FAILED, "Microphone read failed: ${e.message}", e)
-                    break
+            while (recorder != null) {
+                val rec = recorder
+                val canSwitch = !cap.locked && nextFallback < fallbacks.size && cap.probeMs < MAX_SILENT_PROBE_MS
+                cap.mark()
+                val result = capturePlan(rec, plan, cap, canSwitch)
+                if (result.end == PlanEnd.SILENT_SWITCH) cap.probeMs += SILENCE_PROBE_MS
+                runCatching { if (rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) rec.stop() }
+                runCatching { rec.release() }
+                if (result.end == PlanEnd.STOPPED) break
+                val err = result.error
+                val permissionLost = err?.code == AudioIoError.PERMISSION_DENIED
+                val retryable = !permissionLost && !cap.locked && nextFallback < fallbacks.size
+                val next: OpenedPlan? = if (retryable) {
+                    try {
+                        openFallback(fallbacks, nextFallback)
+                    } catch (e: AudioIoException) {
+                        failure = e
+                        null
+                    }
+                } else null
+                if (next != null) {
+                    // Dead or unusable candidate: drop its contribution and try the next source.
+                    cap.revert()
+                    nextFallback = next.index + 1
+                    plan = next.plan
+                    recorder = next.record
+                    synchronized(lock) { activeSampleRate = plan.rate }
+                    continue
                 }
-                if (count < 0) {
-                    failure = AudioIoException(AudioIoError.RECORDER_READ_FAILED, "AudioRecord.read failed with error code $count")
-                    break
-                }
-                if (count == 0) continue
-                if (cancelRequested || shouldStop()) break
-                append(readBuffer, count, total, rate)
-                total += count
-                var sumSq = 0.0
-                var blockPeak = 0
-                for (i in 0 until count) {
-                    val s = readBuffer[i].toInt()
-                    val abs = if (s < 0) -s else s
-                    if (abs > blockPeak) blockPeak = abs
-                    if (abs >= CLIP_THRESHOLD_PCM16) clipped++
-                    val v = s / 32768.0
-                    sumSq += v * v
-                }
-                if (blockPeak / 32768f > peak) {
-                    peak = blockPeak / 32768f
-                    peakHold = peak
-                }
-                val rms = kotlin.math.sqrt(sumSq / count)
-                val db = if (rms > 1e-6) 20.0 * kotlin.math.log10(rms) else -90.0
-                levelValue = (((db + 55.0) / 47.0).coerceIn(0.0, 1.0)).toFloat()
+                failure = err
+                break
             }
         } catch (t: Throwable) {
             failure = AudioIoException(AudioIoError.UNKNOWN, "Unexpected recording failure: ${t.message}", t)
         } finally {
-            runCatching { if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop() }
-            runCatching { recorder.release() }
+            runCatching { recorder?.release() }
             val notify: AndroidAudioException?
             synchronized(lock) {
                 levelValue = 0f
-                recordedFrames = if (cancelRequested) 0 else total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                recordedFrames = if (cancelRequested) 0 else cap.total
                 if (cancelRequested) {
                     samples = FloatArray(0)
                     peakHold = 0f
                     clippedFrames = 0
                     capturedFramesTotal = 0L
                 } else {
-                    clippedFrames = clipped
-                    capturedFramesTotal = total
+                    clippedFrames = cap.clipped
+                    capturedFramesTotal = cap.capturedFrames
                 }
                 terminalError = failure
                 finished = true
@@ -384,16 +423,112 @@ class PcmRecorder @JvmOverloads constructor(
         }
     }
 
+    /** Opens the first candidate from [from] on that initializes; null when none can be opened. */
+    private fun openFallback(fallbacks: List<CapturePlan>, from: Int): OpenedPlan? {
+        for (i in from until fallbacks.size) {
+            val plan = fallbacks[i]
+            val minBuffer = AudioRecord.getMinBufferSize(
+                plan.rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+            )
+            if (minBuffer <= 0) continue
+            val bufferBytes = maxOf(minBuffer * 4, plan.rate * 2 / 2)
+            try {
+                val candidate = AudioRecord(
+                    plan.source,
+                    plan.rate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufferBytes,
+                )
+                if (candidate.state != AudioRecord.STATE_INITIALIZED) {
+                    runCatching { candidate.release() }
+                    continue
+                }
+                return OpenedPlan(plan, candidate, i)
+            } catch (e: SecurityException) {
+                throw permissionError(e)
+            } catch (e: Exception) {
+                // Try the next candidate.
+            }
+        }
+        return null
+    }
+
+    /**
+     * Captures from one opened [AudioRecord] until the caller stops it, the duration cap is hit, the
+     * candidate turns out to deliver digital silence while [canSwitch] is set, or an error occurs.
+     */
+    private fun capturePlan(rec: AudioRecord, plan: CapturePlan, cap: CaptureState, canSwitch: Boolean): PlanResult {
+        val nativeStartError = runCatching { rec.startRecording() }.exceptionOrNull()
+        if (nativeStartError != null) {
+            return PlanResult(PlanEnd.FAILED, classifyStartFailure(nativeStartError))
+        }
+        if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+            return PlanResult(PlanEnd.FAILED, AudioIoException(AudioIoError.RECORDER_START_FAILED, "AudioRecord did not enter the recording state"))
+        }
+        val maxDurationMs = maxDurationSeconds * 1000.0
+        var planMs = 0.0
+        while (true) {
+            if (shouldStop()) return PlanResult(PlanEnd.STOPPED)
+            if (cap.elapsedMs >= maxDurationMs) return PlanResult(PlanEnd.STOPPED)
+            val wanted = READ_FRAMES
+            val buffer = cap.readBuffer ?: ShortArray(wanted).also { cap.readBuffer = it }
+            val count = try {
+                rec.read(buffer, 0, wanted, AudioRecord.READ_BLOCKING)
+            } catch (e: SecurityException) {
+                return PlanResult(PlanEnd.FAILED, permissionError(e))
+            } catch (e: IllegalStateException) {
+                return PlanResult(PlanEnd.FAILED, AudioIoException(AudioIoError.RECORDER_READ_FAILED, "Microphone is no longer readable: ${e.message}", e))
+            } catch (e: RuntimeException) {
+                return PlanResult(PlanEnd.FAILED, AudioIoException(AudioIoError.RECORDER_READ_FAILED, "Microphone read failed: ${e.message}", e))
+            }
+            if (count < 0) {
+                return PlanResult(PlanEnd.FAILED, AudioIoException(AudioIoError.RECORDER_READ_FAILED, "AudioRecord.read failed with error code $count"))
+            }
+            if (count == 0) continue
+            if (cancelRequested || shouldStop()) return PlanResult(PlanEnd.STOPPED)
+            append(buffer, count, cap.total, plan.rate)
+            cap.total += count
+            cap.capturedFrames += count
+            var sumSq = 0.0
+            var blockPeak = 0
+            for (i in 0 until count) {
+                val s = buffer[i].toInt()
+                val abs = if (s < 0) -s else s
+                if (abs > blockPeak) blockPeak = abs
+                if (abs >= CLIP_THRESHOLD_PCM16) cap.clipped++
+                val v = s / 32768.0
+                sumSq += v * v
+            }
+            if (blockPeak != 0) cap.locked = true
+            if (blockPeak / 32768f > cap.peak) {
+                cap.peak = blockPeak / 32768f
+                peakHold = cap.peak
+            }
+            val rms = kotlin.math.sqrt(sumSq / count)
+            val db = if (rms > 1e-6) 20.0 * kotlin.math.log10(rms) else -90.0
+            levelValue = (((db + 55.0) / 47.0).coerceIn(0.0, 1.0)).toFloat()
+            val blockMs = count * 1000.0 / plan.rate
+            planMs += blockMs
+            cap.elapsedMs += blockMs
+            // A live microphone always reports some noise floor; exact digital silence for the whole
+            // probe window means this source is not connected (some devices accept UNPROCESSED but
+            // never feed it). Hand the take to the next candidate instead of saving a silent clip.
+            if (canSwitch && !cap.locked && planMs >= SILENCE_PROBE_MS) {
+                return PlanResult(PlanEnd.SILENT_SWITCH)
+            }
+        }
+    }
+
     /** Called with [lock] held; reallocates geometrically but never past the duration cap. */
-    private fun append(buffer: ShortArray, count: Int, alreadyRead: Long, rate: Int) {
-        val needed = (alreadyRead + count).toInt()
+    private fun append(buffer: ShortArray, count: Int, alreadyRead: Int, rate: Int) {
+        val needed = alreadyRead + count
         if (needed > samples.size) {
             val cap = (rate * maxDurationSeconds).toInt().coerceAtLeast(1)
             val grown = maxOf(needed, minOf(cap, maxOf(samples.size * 2, 8192)))
             samples = samples.copyOf(grown)
         }
-        val offset = alreadyRead.toInt()
-        for (i in 0 until count) samples[offset + i] = buffer[i] / 32768f
+        for (i in 0 until count) samples[alreadyRead + i] = buffer[i] / 32768f
     }
 
     private fun shouldStop(): Boolean = synchronized(lock) { stopRequested || cancelRequested || state == State.RELEASED }
@@ -421,6 +556,10 @@ class PcmRecorder @JvmOverloads constructor(
         const val READ_FRAMES = 2048
         /** PCM16 magnitude at/above which a sample counts as clipped (~0.985 full scale). */
         const val CLIP_THRESHOLD_PCM16 = 32308
+        /** Capture window a source must survive with real signal before it is trusted. */
+        const val SILENCE_PROBE_MS = 500.0
+        /** Upper bound on time spent probing dead sources before the last candidate is kept as-is. */
+        const val MAX_SILENT_PROBE_MS = 1500.0
     }
 }
 

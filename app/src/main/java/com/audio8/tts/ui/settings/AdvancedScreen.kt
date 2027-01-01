@@ -195,7 +195,7 @@ fun AdvancedScreen(
                 if (!state.config.importNotice.isNullOrBlank()) {
                     Text(
                         state.config.importNotice!!,
-                        style = MonoType.monoSmall,
+                        style = MonoType.meta,
                         color = c.fgSecondary,
                         modifier = Modifier.fillMaxWidth().padding(top = MonoDimens.spaceM, bottom = 2.dp),
                     )

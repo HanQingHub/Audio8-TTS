@@ -63,7 +63,7 @@ fun UpdateSheet(state: UpdateState, actions: Audio8Actions) {
                 UpdatePhase.CHECKING -> "正在检查"
                 else -> "发现新版本"
             },
-            style = MonoType.monoSmall,
+            style = MonoType.label,
             color = c.fgSecondary,
         )
         Spacer(Modifier.height(MonoDimens.spaceXS))
@@ -77,9 +77,9 @@ fun UpdateSheet(state: UpdateState, actions: Audio8Actions) {
             Spacer(Modifier.width(MonoDimens.spaceM))
             Text(
                 text = "当前 v${state.currentVersion}",
-                style = MonoType.monoSmall,
+                style = MonoType.mono,
                 color = c.fgSecondary,
-                modifier = Modifier.padding(bottom = 5.dp),
+                modifier = Modifier.padding(bottom = 6.dp),
             )
         }
 

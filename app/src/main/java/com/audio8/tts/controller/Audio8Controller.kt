@@ -1727,8 +1727,13 @@ class Audio8Controller(
         cancelRecordingTicker()
         val r = synchronized(recorderLock) { val cur = recorder; recorder = null; cur }
         runCatching { r?.release() }
-        _state.update { it.copy(clone = it.clone.copy(isRecording = false, recordingLevel = 0f, recordingElapsedMs = 0L, error = "录音错误：${e.message ?: e.javaClass.simpleName}", encodeStage = null)) }
+        val denied = e is AudioIoException && e.code == com.audio8.tts.audio.AudioIoError.PERMISSION_DENIED
+        _state.update { it.copy(clone = it.clone.copy(isRecording = false, recordingLevel = 0f, recordingElapsedMs = 0L, permissionDenied = denied, error = if (denied) null else "录音错误：${e.message ?: e.javaClass.simpleName}", encodeStage = null)) }
     }
+
+    /** True when the app currently holds RECORD_AUDIO; checked before every permission prompt and capture. */
+    private fun hasRecordPermission(): Boolean =
+        runCatching { appContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
 
     /** Cancels the recording elapsed-time ticker; [fut] is the calling ticker when it cancels itself. */
     private fun cancelRecordingTicker(fut: ScheduledFuture<*>? = null) {
@@ -1753,7 +1758,12 @@ class Audio8Controller(
         // Capture at the device's native rate (usually 48000 Hz) to avoid an extra capture-path
         // resample; PcmRecorder itself falls back to 48000 / 44100 Hz if a rate cannot be opened.
         val preferredRate = preferredRecordSampleRate()
-        val rec = PcmRecorder(sampleRate = preferredRate, maxDurationSeconds = 30.0, errorListener = RecorderErrorListener { e -> onRecorderError(e) })
+        val rec = PcmRecorder(
+            sampleRate = preferredRate,
+            maxDurationSeconds = 30.0,
+            errorListener = RecorderErrorListener { e -> onRecorderError(e) },
+            permissionCheck = { hasRecordPermission() },
+        )
         val ok = runCatching { rec.start() }
         if (ok.isFailure) {
             val e = ok.exceptionOrNull()
@@ -1807,7 +1817,7 @@ class Audio8Controller(
             val result = runCatching {
                 val audio = r.stop()
                 r.release()
-                if (audio.samples.isEmpty()) throw IllegalStateException("没有采集到音频，请检查麦克风权限后重试。")
+                if (audio.samples.isEmpty()) throw IllegalStateException("没有采集到音频。请检查麦克风是否被其他应用占用或被静音，然后重试。")
                 // Trim to 30 s maximum, then condition the raw capture (silence trim, DC/rumble removal,
                 // overload limiting, edge fades, -3 dBFS peak). The voice encoder is very sensitive to
                 // clipped or offset input, which is what produced crackling cloned voices before.
@@ -1825,7 +1835,8 @@ class Audio8Controller(
             result.onSuccess { (audio, quality) ->
                 _state.update { it.copy(clone = it.clone.copy(audio = audio, isRecording = false, recordingElapsedMs = 0L, encodeStage = null, error = null, lastSavedVoiceId = null, permissionDenied = false, referenceQuality = quality)) }
             }.onFailure { e ->
-                _state.update { it.copy(clone = it.clone.copy(isRecording = false, encodeStage = null, error = "录音失败：${e.message ?: e.javaClass.simpleName}", referenceQuality = null)) }
+                val denied = e is AudioIoException && e.code == com.audio8.tts.audio.AudioIoError.PERMISSION_DENIED
+                _state.update { it.copy(clone = it.clone.copy(isRecording = false, encodeStage = null, permissionDenied = if (denied) true else it.clone.permissionDenied, error = if (denied) null else "录音失败：${e.message ?: e.javaClass.simpleName}", referenceQuality = null)) }
             }
         }
     }
@@ -2292,8 +2303,7 @@ class Audio8Controller(
         onDeleteVoice = { id -> deleteVoice(id) },
 
         onStartRecording = {
-            val perm = runCatching { appContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
-            if (perm) startRecordingInternal() else {
+            if (hasRecordPermission()) startRecordingInternal() else {
                 _state.update { it.copy(clone = it.clone.copy(isRequestingPermission = true, permissionDenied = false, error = null)) }
                 val h = host
                 if (h != null) h.requestRecordPermission() else pendingHostAction = PendingHostAction.RECORD_PERMISSION

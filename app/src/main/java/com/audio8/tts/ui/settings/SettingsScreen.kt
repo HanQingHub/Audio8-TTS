@@ -54,7 +54,6 @@ import com.audio8.tts.ui.Audio8ModelId
 import com.audio8.tts.ui.Audio8UiState
 import com.audio8.tts.ui.ThemeMode
 import com.audio8.tts.ui.UiFormat
-import com.audio8.tts.ui.components.MonoFactRow
 import com.audio8.tts.ui.components.MonoHairline
 import com.audio8.tts.ui.components.MonoSectionHeader
 import com.audio8.tts.ui.components.MonoSegmented
@@ -151,7 +150,6 @@ fun SettingsScreen(
                         options = listOf("跟随系统", "浅色", "深色"),
                         selectedIndex = ThemeMode.entries.indexOf(state.themeMode).coerceAtLeast(0),
                         onSelect = { idx -> actions.onThemeModeChange(ThemeMode.entries[idx]) },
-                        compact = true,
                         modifier = Modifier.fillMaxWidth().selectableGroup(),
                     )
                 }
@@ -209,7 +207,7 @@ fun SettingsScreen(
                     Text("版本", style = MonoType.bodyMedium, color = c.fg, modifier = Modifier.weight(1f))
                     Text(
                         Audio8AppInfo.VERSION_NAME,
-                        style = MonoType.mono,
+                        style = MonoType.label,
                         color = c.fgSecondary,
                         maxLines = 1,
                     )
@@ -235,8 +233,8 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.width(MonoDimens.spaceS))
                 }
-                MonoFactRow("0.1B 许可", "Community License v1.0", monoValue = false, valueColor = c.fgSecondary)
-                MonoFactRow("0.6B 许可", "Apache 2.0", monoValue = false, valueColor = c.fgSecondary)
+                MonoSettingRow(label = "0.1B 许可", value = "Community License v1.0")
+                MonoSettingRow(label = "0.6B 许可", value = "Apache 2.0")
                 MonoSettingRow(
                     label = "许可详情",
                     onClick = { licenseVisible = true },
@@ -269,18 +267,18 @@ private fun LicenseSheet(onDismiss: () -> Unit) {
         }
     }
     MonoSheet(title = "许可详情", onDismiss = onDismiss) {
-        Text("0.1B 模型权重", style = MonoType.label, color = c.fg)
+        Text("0.1B 模型权重", style = MonoType.bodyMedium, color = c.fg)
         Text("Audio8 Community License v1.0（非 Apache，非商业使用社区许可）", style = MonoType.meta, color = c.fgSecondary, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
         SelectionContainer {
             Text(
                 text,
-                style = MonoType.monoSmall,
+                style = MonoType.mono,
                 color = c.fgSecondary,
             )
         }
         Spacer(Modifier.height(MonoDimens.spaceL))
 
-        Text("0.6B 模型权重", style = MonoType.label, color = c.fg)
+        Text("0.6B 模型权重", style = MonoType.bodyMedium, color = c.fg)
         Text("Apache License 2.0", style = MonoType.meta, color = c.fgSecondary, modifier = Modifier.padding(top = 2.dp))
     }
 }
