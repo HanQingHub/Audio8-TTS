@@ -226,7 +226,22 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 
 引擎复用优化后的 JVM 临时探针（同输入两次运行，`threads=4`，加载不计入）：0.1B 首次 prefill 4518 ms / 生成 4 帧 251 ms / 总计 4988 ms，第二次 prefill 312 ms / 总计 739 ms（优化前同机为 5158/310/5667 ms 与 329/247/800 ms）；0.6B 首次 prefill 332 ms / 生成 2 帧 111 ms / 总计 563 ms，第二次 prefill 246 ms / 生成 2 帧 84 ms / 总计 442 ms。两次运行的 CODES/音频哈希与优化前完全一致（0.1B `1249c5e31b9cc02b / 5e0c3fb49233e1db`，0.6B `4916093b0a34126f / 4af43d04fcd21092`）。克隆编码探针：本应用 Kotlin 编码器对 `ref_zh.wav`（4.73 s → 10×102 码）与官方 Python `codec_encoder_fp16.onnx` 的输出逐元素一致（0/1020 差异）。
 
-### 8.3 已实现并验证的路径 vs 未在真机端到端验证的部分
+### 8.3 应用内自动更新端到端验证（v1.2.0 → v1.2.1，真实 GitHub 通道）
+
+在模拟器 `emulator-5554`（Android 14 x86_64）上以已安装的 v1.2.0（versionCode 3）为起点，全程不借助 adb 安装，验证正式发布后的更新链路：
+
+| 步骤 | 实测结果 |
+|---|---|
+| 发布通道 | GitHub `releases/latest` 返回 `tag_name=v1.2.1`、APK 资产 `Audio8-TTS-1.2.1-release-debugsigned.apk`（73,860,417 字节，`digest=sha256:56a077bc8184f0cfff8900bf7bfde008488815a228cd593b5e26ee0b4b560618`） |
+| 启动自动检查（策略=询问，延迟 3 s） | 冷启动后自动弹出「应用更新：发现新版本 v1.2.1 / 当前 v1.2.0 / 安装包大小 70.44 MB / 发布时间 / 完整性校验 SHA-256 · 56a077bc… / 更新日志（轻量 Markdown 渲染）」（`screenshots/v1.2.1/07_update_available.png`） |
+| 下载 | 点「立即更新」→ 进度刷新为 16.0% · 11.30 MB / 70.44 MB · 3.56 MB/s · 剩余 16 秒（`08_update_downloading.png`） |
+| 校验与就绪 | 下载完成经大小 + SHA-256 校验 → 「更新就绪 / 安装包已就绪 · 70.44 MB · SHA-256 已校验」（`09_update_ready.png`） |
+| 安装未知应用权限 | 点「去允许安装」跳到系统「Install unknown apps › 声息 Audio8」→ 打开「Allow from this source」（`adb shell appops get com.audio8.tts REQUEST_INSTALL_PACKAGES` → `allow`）→ 返回应用后按钮自动从「去允许安装」变为「安装更新」 |
+| 系统安装器 | 点「安装更新」调起 `com.google.android.packageinstaller/.PackageInstallerActivity`，显示「Do you want to update this app?」→ 点 Update → `dumpsys package com.audio8.tts` 变为 `versionCode=4 / versionName=1.2.1`，系统提示「App installed.」（`10_system_installer.png`、`11_installed.png`） |
+| 升级后自检 | 从安装完成页点 Open 进入 v1.2.1：原有 0.6B 模型、克隆音色「模拟器克隆测试」、语速 1.10× 均保留；启动自检未再弹出更新面板（pending 已清理） |
+| 已是最新 | 设置页显示「当前版本 v1.2.1 · 已是最新版本」；手动点「检查更新」后 `上次检查` 时间刷新，仍为「已是最新版本」（`04_settings_update_light.png`） |
+
+### 8.4 已实现并验证的路径 vs 未在真机端到端验证的部分
 
 | 功能 | 状态 |
 |---|---|
@@ -240,7 +255,8 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 | 1.1.0 音色风格 | core 单测覆盖 5 档 × 4 种采样率频响与流式分块一致性；模拟器实测「温暖」合成与试听（结果 1.207 s / 峰值 0.8414 / 重心 697 Hz / >4 kHz 能量 0.00%），UI 胶囊、曲线、摘要与音色库横条截图见 `screenshots/v1.1/` |
 | NNAPI 后端 | 代码路径存在并在设备探测为可用时开放；**未在支持 NNAPI 的真机验证**，默认关闭 |
 | 硬件推荐/基准/降级 | 推荐与硬件单测通过；0.1B 加载失败降级的代码路径在开发过程中曾实际触发并修复（API 兼容性与正则问题）；**0.6B 加载失败自动降级 0.1B 的端到端场景未在真机触发验证** |
-| 深色/浅色模式、无障碍 | 深色与浅色截图均已在 1.2.0 release 包实拍（`screenshots/v1.2/`）；图标与图形按钮均带中文 `contentDescription` 语义标签；未做 TalkBack 逐屏实机走查 |
+| 深色/浅色模式、无障碍 | 深色与浅色截图已分别在 1.2.0 / 1.2.1 release 包实拍（`screenshots/v1.2/`、`screenshots/v1.2.1/`）；图标与图形按钮均带中文 `contentDescription` 语义标签；未做 TalkBack 逐屏实机走查 |
+| 应用内自动更新（检查→下载→校验→安装） | v1.2.1 release 包在模拟器上以真实 GitHub 通道端到端实测通过（v1.2.0 → v1.2.1 升级成功，见 8.3）；「自动」策略与「取消下载」即时中断在 1.1.0 验证，本轮未重复点测 |
 | 0.6B 包 SHA-256 | 模拟器经 ModelScope 全量下载后，下载器逐文件校验大小与 SHA-256 全部通过（清单 1,015,299,481 字节） |
 
 ## 9. 关键截图
@@ -284,6 +300,16 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 | `08_studio_result_light.png` 浅色合成结果态：黑白反相层次与胶囊底栏 | `09_param_info_dialog.png` 量化档位动效弹窗：宽台阶阶梯曲线 + 范围/默认值/生效方式 |
 | `10_history_dark.png` 历史页：圆形播放钮与 26dp 圆角行、垃圾桶图标钮 | `11_voices_dark.png` 音色库：5 音色药丸、选中 tonal 圆角行、禁用试听圆为柔和灰底 |
 | `12_settings_dark.png` 设置页下半部：v1.2.0 版本卡片、更新策略胶囊与许可事实行 | |
+
+### 9.3 v1.2.1 截图（release 包，模拟器，`screenshots/v1.2.1/`）
+
+| | |
+|---|---|
+| `01_studio_light.png` 合成台（浅色）：统一 6 档字号与胶囊底栏 | `02_voices_light.png` 音色库：5 音色胶囊、72dp 圆角 28 行、40dp 试听圆 |
+| `04_settings_update_light.png` 设置页：外观/更新策略标签在上 + 全宽分段器、v1.2.1 已是最新 | `05_advanced_light.png` 高级参数：16sp 标签 + 36dp 信息按钮 + 44dp 分段控件 |
+| `06_advanced_lower_light.png` 高级参数下半部：采样率/语速/音高动效预览 | `03_history_light.png` 历史页：72dp 圆角行与统一播放钮 |
+| `07_update_available.png` 应用内更新：发现新版本 v1.2.1 与更新日志 | `08_update_downloading.png` 下载中：进度 / 速率 / 剩余时间 |
+| `09_update_ready.png` 更新就绪：安装包已就绪 · SHA-256 已校验 | `10_system_installer.png` 系统安装器确认更新；`11_installed.png` 系统提示 App installed |
 
 ## 10. 目录结构与复现实验
 
