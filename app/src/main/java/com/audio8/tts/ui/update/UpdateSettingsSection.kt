@@ -61,7 +61,7 @@ fun UpdateSettingsSection(
     Column(modifier.fillMaxWidth()) {
         MonoSectionHeader("应用更新")
         UpdateOverview(update, actions)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(MonoDimens.spaceS))
         UpdatePolicyRow(update, actions)
 
         AnimatedVisibility(
@@ -80,29 +80,28 @@ private fun UpdateOverview(update: UpdateState, actions: Audio8Actions) {
     val busy = update.phase == UpdatePhase.CHECKING || update.phase == UpdatePhase.DOWNLOADING
     val failed = update.phase == UpdatePhase.ERROR
 
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = MonoDimens.spaceL)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("当前版本", style = MonoType.meta, color = c.fgSecondary)
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "v${update.currentVersion}",
-                    style = MonoType.monoDisplay.copy(fontSize = 30.sp, lineHeight = 36.sp),
+                    style = MonoType.monoTitle,
                     color = c.fg,
                     maxLines = 1,
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(MonoDimens.spaceM))
             MonoSecondaryButton(
                 text = if (update.phase == UpdatePhase.CHECKING) "检查中" else "检查更新",
                 onClick = actions.onCheckUpdate,
                 enabled = !busy,
                 loading = update.phase == UpdatePhase.CHECKING,
-                minHeight = 44.dp,
                 contentDescription = "检查更新",
             )
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(MonoDimens.spaceM))
         Row(verticalAlignment = Alignment.CenterVertically) {
             MonoPulseDot(
                 pulsing = busy,
@@ -122,7 +121,7 @@ private fun UpdateOverview(update: UpdateState, actions: Audio8Actions) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(MonoDimens.spaceXS))
         Text(
             text = buildString {
                 val last = update.lastCheckAtEpochMs
@@ -158,18 +157,15 @@ private fun statusLine(update: UpdateState): String = when (update.phase) {
 @Composable
 private fun UpdatePolicyRow(update: UpdateState, actions: Audio8Actions) {
     val c = LocalMonoColors.current
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("更新策略", style = MonoType.bodyMedium, color = c.fg, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
+    Column(Modifier.fillMaxWidth().padding(vertical = MonoDimens.spaceS)) {
+        Text("更新策略", style = MonoType.bodyMedium, color = c.fg)
+        Spacer(Modifier.height(MonoDimens.spaceXS))
         MonoSegmented(
             options = UpdatePolicy.entries.map { it.label },
             selectedIndex = UpdatePolicy.entries.indexOf(update.policy).coerceAtLeast(0),
             onSelect = { index -> actions.onSetUpdatePolicy(UpdatePolicy.entries[index]) },
             compact = true,
-            modifier = Modifier.selectableGroup(),
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
         )
     }
 }
@@ -178,14 +174,14 @@ private fun UpdatePolicyRow(update: UpdateState, actions: Audio8Actions) {
 private fun UpdateCard(update: UpdateState, actions: Audio8Actions) {
     val c = LocalMonoColors.current
     val info = update.update ?: return
-    val shape = RoundedCornerShape(MonoDimens.radiusControl)
+    val shape = RoundedCornerShape(MonoDimens.radiusCard)
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(top = 14.dp)
-            .clip(RoundedCornerShape(28.dp))
+            .padding(top = MonoDimens.spaceM)
+            .clip(shape)
             .background(c.tonal)
-            .padding(18.dp),
+            .padding(MonoDimens.spaceL),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
@@ -194,13 +190,13 @@ private fun UpdateCard(update: UpdateState, actions: Audio8Actions) {
                     style = MonoType.monoSmall,
                     color = if (update.phase == UpdatePhase.ERROR) c.danger else c.fgSecondary,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(MonoDimens.spaceXS))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("v${update.currentVersion}", style = MonoType.monoSmall, color = c.fgTertiary, maxLines = 1)
                     Text(" → ", style = MonoType.monoSmall, color = c.fgTertiary)
                     Text(
                         text = "v${info.version}",
-                        style = MonoType.monoValue.copy(fontSize = 18.sp, lineHeight = 24.sp),
+                        style = MonoType.monoValue,
                         color = c.fg,
                         maxLines = 1,
                     )
@@ -217,9 +213,9 @@ private fun UpdateCard(update: UpdateState, actions: Audio8Actions) {
         }
 
         if (update.phase == UpdatePhase.DOWNLOADING) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(MonoDimens.spaceM))
             MonoLinearProgress(update.progress, height = 3.dp)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(MonoDimens.spaceS))
             Row(Modifier.fillMaxWidth()) {
                 val total = update.totalBytes
                 Text(
@@ -247,12 +243,12 @@ private fun UpdateCard(update: UpdateState, actions: Audio8Actions) {
         }
 
         if (update.phase == UpdatePhase.READY) {
-            Spacer(Modifier.height(12.dp))
-            Icon(MonoIcons.Check, contentDescription = "安装包校验完成", tint = c.fg, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.height(MonoDimens.spaceM))
+            Icon(MonoIcons.Check, contentDescription = "安装包校验完成", tint = c.fg, modifier = Modifier.size(MonoDimens.icon))
         }
 
         if (update.phase == UpdatePhase.ERROR && !update.error.isNullOrBlank()) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(MonoDimens.spaceM))
             Text(update.error, style = MonoType.meta, color = c.danger)
         }
 
@@ -265,17 +261,17 @@ private fun UpdateCard(update: UpdateState, actions: Audio8Actions) {
                 }
             }
             if (meta.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(MonoDimens.spaceM))
                 Text(meta, style = MonoType.meta, color = c.fgSecondary)
             }
         }
 
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.height(MonoDimens.spaceM))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceM)) {
             when (update.phase) {
                 UpdatePhase.AVAILABLE -> {
                     MonoSecondaryButton("更新详情", actions.onOpenUpdateSheet, Modifier.weight(1f))
-                    MonoPrimaryButton("立即更新", actions.onDownloadUpdate, Modifier.weight(1f), minHeight = 48.dp)
+                    MonoPrimaryButton("立即更新", actions.onDownloadUpdate, Modifier.weight(1f))
                 }
                 UpdatePhase.DOWNLOADING -> {
                     MonoSecondaryButton(
@@ -284,7 +280,7 @@ private fun UpdateCard(update: UpdateState, actions: Audio8Actions) {
                         modifier = Modifier.weight(1f),
                         contentColor = c.danger,
                     )
-                    MonoPrimaryButton("查看进度", actions.onOpenUpdateSheet, Modifier.weight(1f), minHeight = 48.dp)
+                    MonoPrimaryButton("查看进度", actions.onOpenUpdateSheet, Modifier.weight(1f))
                 }
                 UpdatePhase.READY -> {
                     MonoSecondaryButton("更新详情", actions.onOpenUpdateSheet, Modifier.weight(1f))
@@ -292,12 +288,11 @@ private fun UpdateCard(update: UpdateState, actions: Audio8Actions) {
                         text = if (update.canInstallPackages) "安装更新" else "去允许安装",
                         onClick = actions.onInstallUpdate,
                         modifier = Modifier.weight(1f),
-                        minHeight = 48.dp,
                     )
                 }
                 UpdatePhase.ERROR -> {
                     MonoSecondaryButton("更新详情", actions.onOpenUpdateSheet, Modifier.weight(1f))
-                    MonoPrimaryButton("重试下载", actions.onDownloadUpdate, Modifier.weight(1f), minHeight = 48.dp)
+                    MonoPrimaryButton("重试下载", actions.onDownloadUpdate, Modifier.weight(1f))
                 }
                 else -> Unit
             }

@@ -99,29 +99,29 @@ private fun monoLightScheme(c: MonoColors): ColorScheme = lightColorScheme(
 )
 
 private val MonoMaterialTypography = Typography(
-    displayLarge = MonoType.display,
-    displayMedium = MonoType.display,
+    displayLarge = MonoType.monoDisplay,
+    displayMedium = MonoType.monoTitle,
     displaySmall = MonoType.title,
     headlineLarge = MonoType.title,
     headlineMedium = MonoType.headline,
     headlineSmall = MonoType.headline,
-    titleLarge = MonoType.title,
-    titleMedium = MonoType.headline,
+    titleLarge = MonoType.headline,
+    titleMedium = MonoType.bodyMedium,
     titleSmall = MonoType.label,
     bodyLarge = MonoType.body,
     bodyMedium = MonoType.body,
     bodySmall = MonoType.meta,
-    labelLarge = MonoType.label,
+    labelLarge = MonoType.button,
     labelMedium = MonoType.label,
     labelSmall = MonoType.meta,
 )
 
 private val MonoShapes = Shapes(
-    extraSmall = RoundedCornerShape(14.dp),
-    small = RoundedCornerShape(20.dp),
-    medium = RoundedCornerShape(24.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = RoundedCornerShape(MonoDimens.radiusSmall),
+    small = RoundedCornerShape(MonoDimens.radiusControl),
+    medium = RoundedCornerShape(MonoDimens.radiusControl),
+    large = RoundedCornerShape(MonoDimens.radiusCard),
+    extraLarge = RoundedCornerShape(MonoDimens.radiusSheet),
 )
 
 @Composable

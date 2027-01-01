@@ -57,6 +57,7 @@ import com.audio8.tts.ui.components.MonoTopBar
 import com.audio8.tts.ui.components.monoClickable
 import com.audio8.tts.ui.components.monoPlainClickable
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoTheme
 import com.audio8.tts.ui.theme.MonoType
 import androidx.compose.runtime.remember
@@ -87,7 +88,6 @@ fun HistoryScreen(
                             contentDescription = "清空历史",
                             onClick = { showClearConfirm = true },
                             tint = c.fgSecondary,
-                            iconSize = 19.dp,
                         )
                     }
                     MonoIconButton(
@@ -95,7 +95,6 @@ fun HistoryScreen(
                         contentDescription = "设置",
                         onClick = onOpenSettings,
                         tint = c.fgSecondary,
-                        iconSize = 20.dp,
                     )
                 },
             )
@@ -107,7 +106,7 @@ fun HistoryScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentPadding = PaddingValues(bottom = 28.dp),
+                    contentPadding = PaddingValues(bottom = MonoDimens.spaceXL),
                 ) {
                     items(state.history, key = { it.id }) { entry ->
                         val playing = state.playback.isPlaying &&
@@ -116,13 +115,13 @@ fun HistoryScreen(
                         val playable = entry.status == HistoryStatus.COMPLETED && !entry.audioPath.isNullOrBlank()
 
                         Column(Modifier.animateItem()) {
-                            val rowShape = RoundedCornerShape(26.dp)
+                            val rowShape = RoundedCornerShape(MonoDimens.radiusCard)
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 2.dp)
+                                    .padding(horizontal = MonoDimens.listRowInset, vertical = 2.dp)
                                     .clip(rowShape)
-                                    .heightIn(min = 72.dp)
+                                    .heightIn(min = MonoDimens.listRowHeight)
                                     .monoClickable(
                                         shape = rowShape,
                                         pressOverlay = false,
@@ -130,10 +129,10 @@ fun HistoryScreen(
                                         onClickLabel = "查看历史详情",
                                         onClick = { detailId = entry.id },
                                     )
-                                    .padding(start = 12.dp, end = 10.dp),
+                                    .padding(start = MonoDimens.listRowStart, end = MonoDimens.listRowEnd),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(MonoDimens.iconButton), contentAlignment = Alignment.Center) {
                                     if (playable) {
                                         Box(
                                             Modifier
@@ -156,7 +155,7 @@ fun HistoryScreen(
                                                     imageVector = MonoIcons.Play,
                                                     contentDescription = null,
                                                     tint = c.fg,
-                                                    modifier = Modifier.size(16.dp),
+                                                    modifier = Modifier.size(MonoDimens.iconSmall),
                                                 )
                                             }
                                         }
@@ -171,7 +170,7 @@ fun HistoryScreen(
                                     }
                                 }
 
-                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Column(Modifier.weight(1f).padding(start = MonoDimens.spaceM)) {
                                     Text(
                                         entry.text,
                                         style = MonoType.bodyMedium,

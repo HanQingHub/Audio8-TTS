@@ -30,6 +30,7 @@ import com.audio8.tts.ui.Audio8UiState
 import com.audio8.tts.ui.PlaybackTarget
 import com.audio8.tts.ui.UiFormat
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoType
 
 /**
@@ -77,28 +78,28 @@ fun MonoMiniPlayer(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
-                .padding(start = 16.dp, end = 8.dp),
+                .height(MonoDimens.rowHeightCompact)
+                .padding(start = MonoDimens.spaceL, end = MonoDimens.spaceS),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 Modifier
                     .weight(1f)
-                    .height(50.dp)
+                    .height(MonoDimens.rowHeightCompact)
                     .monoPlainClickable(onClickLabel = "查看正在播放的内容", onClick = onOpenContext),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MonoEqualizerBars(active = true, color = c.fg, barCount = 4)
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(MonoDimens.spaceM))
                 Text(
                     text = title,
-                    style = MonoType.label,
+                    style = MonoType.bodyMedium,
                     color = c.fg,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(MonoDimens.spaceM))
                 Text(
                     text = "${UiFormat.clock(pb.positionMs)}/${UiFormat.clock(pb.durationMs)}",
                     style = MonoType.monoSmall,
@@ -111,14 +112,12 @@ fun MonoMiniPlayer(
                 icon = MonoIcons.Stop,
                 contentDescription = "停止播放",
                 onClick = stopPlayback,
-                iconSize = 15.dp,
-                size = 36.dp,
                 filled = true,
             )
         }
         MonoLinearProgress(
             progress = progress(),
-            modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp),
+            modifier = Modifier.padding(horizontal = MonoDimens.pageHorizontal).padding(bottom = MonoDimens.spaceXS),
             color = c.fg,
             trackColor = Color.Transparent,
             height = 2.dp,

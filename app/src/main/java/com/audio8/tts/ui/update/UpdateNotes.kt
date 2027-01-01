@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.audio8.tts.ui.components.MonoHairline
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoType
 
 /**
@@ -36,7 +37,7 @@ fun UpdateNotesView(notes: String?, modifier: Modifier = Modifier) {
         Text("该版本没有附带更新说明。", style = MonoType.meta, color = c.fgSecondary, modifier = modifier)
         return
     }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MonoDimens.spaceS)) {
         for (block in blocks) {
             when (block) {
                 is NoteBlock.Heading -> Text(
@@ -51,20 +52,20 @@ fun UpdateNotesView(notes: String?, modifier: Modifier = Modifier) {
                 is NoteBlock.Bullet -> Row(Modifier.fillMaxWidth()) {
                     Text(
                         text = block.marker,
-                        style = MonoType.meta.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 19.sp),
+                        style = MonoType.monoSmall,
                         color = c.fgTertiary,
-                        modifier = Modifier.width(16.dp).padding(top = 1.dp),
+                        modifier = Modifier.width(16.dp).padding(top = 3.dp),
                     )
                     Text(
                         text = inlineMarkdown(block.text, c.surfacePressed, c.fg),
-                        style = MonoType.meta.copy(fontSize = 12.5.sp, lineHeight = 19.sp),
+                        style = MonoType.meta,
                         color = c.fgSecondary,
                         modifier = Modifier.weight(1f),
                     )
                 }
                 is NoteBlock.Paragraph -> Text(
                     text = inlineMarkdown(block.text, c.surfacePressed, c.fg),
-                    style = MonoType.meta.copy(fontSize = 12.5.sp, lineHeight = 19.sp),
+                    style = MonoType.meta,
                     color = c.fgSecondary,
                 )
                 NoteBlock.Rule -> MonoHairline(Modifier.padding(vertical = 2.dp))
@@ -122,7 +123,7 @@ internal fun inlineMarkdown(text: String, codeBackground: Color, codeColor: Colo
                     withStyle(
                         SpanStyle(
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
+                            fontSize = MonoType.monoSmall.fontSize,
                             color = codeColor,
                             background = codeBackground,
                         ),

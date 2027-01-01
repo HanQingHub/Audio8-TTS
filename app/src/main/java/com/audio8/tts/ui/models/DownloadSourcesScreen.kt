@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.audio8.tts.ui.components.MonoTopBar
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoTheme
 import com.audio8.tts.ui.theme.MonoType
 import androidx.compose.foundation.layout.WindowInsets
@@ -78,31 +79,31 @@ fun DownloadSourcesScreen(
             ),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
+        Column(Modifier.widthIn(max = MonoDimens.maxContentWidth).fillMaxSize()) {
             MonoTopBar(title = "下载源顺序", onBack = onBack)
 
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = MonoDimens.pageHorizontal)) {
                 itemsIndexed(sources, key = { _, s -> s.id }) { idx, src ->
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .animateItem()
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = MonoDimens.spaceS),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             String.format(java.util.Locale.US, "%02d", idx + 1),
                             style = MonoType.monoSmall,
                             color = c.fgTertiary,
-                            modifier = Modifier.width(34.dp),
+                            modifier = Modifier.width(32.dp),
                         )
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(src.displayName, style = MonoType.body, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(src.displayName, style = MonoType.bodyMedium, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (state.downloads.activeSourceId == src.id) {
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(MonoDimens.spaceS))
                                     Box(
-                                        Modifier.size(5.dp).clip(CircleShape).background(c.fg)
+                                        Modifier.size(6.dp).clip(CircleShape).background(c.fg)
                                             .semantics { contentDescription = "当前使用源" },
                                     )
                                 }
@@ -111,7 +112,7 @@ fun DownloadSourcesScreen(
                                 runCatching { Uri.parse(src.url).host.orEmpty() }.getOrDefault("")
                             }
                             if (sub.isNotEmpty()) {
-                                Text(sub, style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(sub, style = MonoType.meta, color = c.fgSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         MonoIconButton(
@@ -120,29 +121,25 @@ fun DownloadSourcesScreen(
                             onClick = { actions.onMoveDownloadSource(src.id, true) },
                             enabled = idx > 0,
                             tint = c.fgSecondary,
-                            iconSize = 17.dp,
-                            size = 38.dp,
                             filled = true,
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(MonoDimens.spaceXS))
                         MonoIconButton(
                             icon = MonoIcons.ArrowDown,
                             contentDescription = "下移 ${src.displayName}",
                             onClick = { actions.onMoveDownloadSource(src.id, false) },
                             enabled = idx < sources.lastIndex,
                             tint = c.fgSecondary,
-                            iconSize = 17.dp,
-                            size = 38.dp,
                             filled = true,
                         )
                     }
                 }
             }
 
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
-                Spacer(Modifier.height(8.dp))
+            Column(Modifier.fillMaxWidth().padding(horizontal = MonoDimens.pageHorizontal).padding(bottom = MonoDimens.pageHorizontal)) {
+                Spacer(Modifier.height(MonoDimens.spaceS))
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    MonoSecondaryButton("恢复默认顺序", onClick = { confirmReset = true }, minHeight = 44.dp)
+                    MonoSecondaryButton("恢复默认顺序", onClick = { confirmReset = true })
                 }
             }
         }

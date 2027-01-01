@@ -88,6 +88,7 @@ import com.audio8.tts.ui.components.monoClickable
 import com.audio8.tts.ui.components.monoPlainClickable
 import com.audio8.tts.ui.theme.LocalAnimationsEnabled
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoMotion
 import com.audio8.tts.ui.theme.MonoType
 import java.util.Locale
@@ -142,7 +143,10 @@ fun StudioScreen(
         Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight()) {
             // Top bar: model capsule + settings icon
             Row(
-                Modifier.fillMaxWidth().height(58.dp).padding(start = 20.dp, end = 8.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .height(MonoDimens.topBarHeight)
+                    .padding(start = MonoDimens.pageHorizontal, end = MonoDimens.spaceM),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ModelCapsule(state = state, onClick = { activeSheet = StudioSheet.MODEL })
@@ -152,7 +156,6 @@ fun StudioScreen(
                     contentDescription = "设置",
                     onClick = onOpenSettings,
                     tint = c.fgSecondary,
-                    iconSize = 21.dp,
                 )
             }
 
@@ -189,16 +192,16 @@ fun StudioScreen(
                         contentDescription = "降级详情",
                         onClick = { showFallbackDetail = true },
                         tint = c.fgSecondary,
-                        iconSize = 16.dp,
-                        size = 32.dp,
+                        iconSize = MonoDimens.iconSmall,
+                        size = MonoDimens.iconButtonSmall,
                     )
                     MonoIconButton(
                         icon = MonoIcons.Close,
                         contentDescription = "关闭降级提示",
                         onClick = actions.onDismissFallbackNotice,
                         tint = c.fgSecondary,
-                        iconSize = 15.dp,
-                        size = 32.dp,
+                        iconSize = MonoDimens.iconSmall,
+                        size = MonoDimens.iconButtonSmall,
                     )
                 }
             }
@@ -364,18 +367,18 @@ private fun ModelCapsule(state: Audio8UiState, onClick: () -> Unit) {
 
     Box(
         Modifier
-            .heightIn(min = 40.dp)
-            .sizeIn(minWidth = 52.dp)
+            .heightIn(min = MonoDimens.controlCompact)
+            .sizeIn(minWidth = 56.dp)
             .monoClickable(shape = shape, scaleOnPress = 0.95f, onClick = onClick)
             .background(c.tonal, shape),
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+            Modifier.padding(horizontal = MonoDimens.spaceM, vertical = MonoDimens.spaceS),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MonoPulseDot(pulsing = ready || loading || verifying, color = dotColor, coreSize = 6.dp)
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(MonoDimens.spaceXS))
             Text(
                 text = "${model.shortName} · $statusSuffix",
                 style = MonoType.label,
@@ -383,15 +386,15 @@ private fun ModelCapsule(state: Audio8UiState, onClick: () -> Unit) {
                 maxLines = 1,
                 softWrap = false,
             )
-            Spacer(Modifier.width(3.dp))
-            Icon(MonoIcons.ChevronDown, contentDescription = null, tint = c.fgSecondary, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(2.dp))
+            Icon(MonoIcons.ChevronDown, contentDescription = null, tint = c.fgSecondary, modifier = Modifier.size(MonoDimens.iconSmall))
         }
         if (activeProgress != null || verifying || loading) {
             MonoLinearProgress(
                 progress = activeProgress,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .padding(horizontal = MonoDimens.spaceM, vertical = MonoDimens.spaceXS)
                     .height(2.dp),
                 color = c.fg,
                 trackColor = Color.Transparent,
@@ -412,28 +415,33 @@ private fun SelectorRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 1.dp)
-            .height(50.dp)
-            .monoClickable(shape = RoundedCornerShape(24.dp), pressOverlay = false, scaleOnPress = 0.985f, onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = MonoDimens.listRowInset, vertical = 1.dp)
+            .height(MonoDimens.rowHeightCompact)
+            .monoClickable(
+                shape = RoundedCornerShape(MonoDimens.radiusCard),
+                pressOverlay = false,
+                scaleOnPress = 0.985f,
+                onClick = onClick,
+            )
+            .padding(start = MonoDimens.listRowStart, end = MonoDimens.spaceM),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MonoType.label, color = c.fgSecondary, maxLines = 1)
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(MonoDimens.spaceM))
         if (valueMeta != null) {
             Box(
                 Modifier
                     .clip(CircleShape)
                     .background(c.tonalStrong)
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                    .padding(horizontal = MonoDimens.spaceS, vertical = 2.dp),
             ) {
                 Text(valueMeta, style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1)
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(MonoDimens.spaceS))
         }
         Text(
             text = value,
-            style = MonoType.bodyMedium.copy(fontSize = 15.sp),
+            style = MonoType.bodyMedium,
             color = c.fg,
             maxLines = 1,
             softWrap = false,
@@ -441,8 +449,8 @@ private fun SelectorRow(
             modifier = Modifier.weight(1f),
             textAlign = androidx.compose.ui.text.style.TextAlign.End,
         )
-        Spacer(Modifier.width(4.dp))
-        Icon(MonoIcons.ChevronRight, contentDescription = null, tint = c.fgTertiary, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(MonoDimens.spaceXS))
+        Icon(MonoIcons.ChevronRight, contentDescription = null, tint = c.fgTertiary, modifier = Modifier.size(MonoDimens.iconSmall))
     }
 }
 
@@ -488,21 +496,21 @@ private fun StudioEditor(
                 .fillMaxWidth()
                 .heightIn(min = 112.dp),
             enabled = enabled,
-            textStyle = MonoType.editorBody.copy(color = c.fg),
+            textStyle = MonoType.body.copy(color = c.fg),
             cursorBrush = SolidColor(c.fg),
             minLines = 4,
             maxLines = 10,
             decorationBox = { inner ->
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
                     if (text.isEmpty()) {
-                        Text("输入要合成的文字", style = MonoType.editorBody, color = c.fgTertiary)
+                        Text("输入要合成的文字", style = MonoType.body, color = c.fgTertiary)
                     }
                     inner()
                 }
             },
         )
         Row(
-            Modifier.fillMaxWidth().height(36.dp),
+            Modifier.fillMaxWidth().height(MonoDimens.rowHeightCompact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AnimatedVisibility(
@@ -527,8 +535,8 @@ private fun StudioEditor(
                     contentDescription = "清空文字",
                     onClick = onClear,
                     enabled = clearEnabled,
-                    size = 32.dp,
-                    iconSize = 15.dp,
+                    size = MonoDimens.iconButtonSmall,
+                    iconSize = MonoDimens.iconSmall,
                     tint = c.fgSecondary,
                     filled = true,
                 )
@@ -559,7 +567,7 @@ private fun DockCircleButton(
     )
     Box(
         modifier
-            .size(48.dp)
+            .size(MonoDimens.touchMin)
             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .clip(CircleShape)
             .background(if (enabled) c.tonal else c.fg.copy(alpha = 0.04f))
@@ -585,7 +593,7 @@ private fun DockCircleButton(
             contentDescription = null,
             tint = if (enabled) c.fg else c.fgTertiary,
             modifier = Modifier
-                .size(20.dp)
+                .size(MonoDimens.icon)
                 .graphicsLayer { rotationZ = if (spinOnClick) spin.value else 0f },
         )
         val badgeScale by androidx.compose.animation.core.animateFloatAsState(
@@ -652,7 +660,6 @@ private fun StudioActionButtons(
                 MonoPrimaryButton(
                     text = prereqLabel,
                     onClick = click,
-                    minHeight = 52.dp,
                 )
             }
         }
@@ -841,7 +848,7 @@ private fun StudioActionButtons(
                                 imageVector = vec,
                                 contentDescription = null,
                                 tint = if (heroEnabled) c.bg else c.fgTertiary,
-                                modifier = Modifier.size(23.dp),
+                                modifier = Modifier.size(MonoDimens.iconLarge),
                             )
                         }
                     }

@@ -29,6 +29,7 @@ import com.audio8.tts.ui.components.MonoSecondaryButton
 import com.audio8.tts.ui.components.MonoSheet
 import com.audio8.tts.ui.components.MonoTextButton
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoType
 import java.util.Locale
 
@@ -51,7 +52,7 @@ fun HistoryDetailSheet(
         SelectionContainer {
             Text(entry.text, style = MonoType.bodyMedium, color = c.fg)
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(MonoDimens.spaceL))
 
         MonoFactRow("时间", UiFormat.fullDateTime(entry.createdAtEpochMs))
         MonoFactRow(
@@ -79,15 +80,15 @@ fun HistoryDetailSheet(
         }
 
         if (!entry.error.isNullOrBlank()) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(MonoDimens.spaceM))
             SelectionContainer {
                 Text(entry.error, style = MonoType.meta, color = c.danger)
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(MonoDimens.spaceXL))
         if (playable) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceM)) {
                 MonoPrimaryButton(
                     text = if (playing) "停止" else "播放",
                     onClick = { actions.onToggleHistoryPlayback(entry.id) },
@@ -107,7 +108,7 @@ fun HistoryDetailSheet(
             )
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(MonoDimens.spaceS))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             MonoTextButton("删除记录", onClick = { confirmDelete = true }, color = c.danger)
         }

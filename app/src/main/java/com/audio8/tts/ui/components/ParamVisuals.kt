@@ -34,6 +34,7 @@ import com.audio8.tts.ui.InferenceBackendOption
 import com.audio8.tts.ui.QuantizationOption
 import com.audio8.tts.ui.theme.LocalAnimationsEnabled
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -51,7 +52,7 @@ fun ParamVisualizer(key: AdvancedParamKey, state: Audio8UiState, modifier: Modif
     val c = LocalMonoColors.current
     val s = state.settings
     Box(
-        modifier = modifier.background(c.tonal, RoundedCornerShape(28.dp)),
+        modifier = modifier.background(c.tonal, RoundedCornerShape(MonoDimens.radiusCard)),
         contentAlignment = Alignment.Center,
     ) {
         when (key) {

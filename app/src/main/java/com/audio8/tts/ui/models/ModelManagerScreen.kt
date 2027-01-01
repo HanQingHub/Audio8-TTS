@@ -61,6 +61,7 @@ import com.audio8.tts.ui.components.MonoTopBar
 import com.audio8.tts.ui.components.monoPlainClickable
 import com.audio8.tts.ui.isModelInstalled
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoTheme
 import com.audio8.tts.ui.theme.MonoType
 import java.util.Locale
@@ -100,7 +101,7 @@ fun ModelManagerScreen(
             ),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
+        Column(Modifier.widthIn(max = MonoDimens.maxContentWidth).fillMaxSize()) {
             MonoTopBar(title = "模型管理", onBack = onBack)
 
             Column(
@@ -108,19 +109,19 @@ fun ModelManagerScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 32.dp),
+                    .padding(horizontal = MonoDimens.pageHorizontal)
+                    .padding(bottom = MonoDimens.spaceXL),
             ) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(MonoDimens.spaceS))
 
                 // 0.1B block
                 val lProgress = if (light.totalBytes > 0) {
                     (light.downloadedBytes.toFloat() / light.totalBytes).coerceIn(0f, 1f)
                 } else 0f
-                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                Column(Modifier.fillMaxWidth().padding(vertical = MonoDimens.spaceM)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("0.1B", style = MonoType.bodyMedium, color = c.fg, maxLines = 1)
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(MonoDimens.spaceS))
                         Text(
                             "INT8 · ${
                                 light.totalBytes.takeIf { it > 0 }?.let { UiFormat.bytes(it) }
@@ -149,9 +150,9 @@ fun ModelManagerScreen(
 
                     when (light.status) {
                         LightModelStatus.DOWNLOADING, LightModelStatus.PAUSED -> {
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(MonoDimens.spaceM))
                             MonoLinearProgress(progress = lProgress, modifier = Modifier.fillMaxWidth())
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(MonoDimens.spaceS))
                             val line = buildList {
                                 add("${UiFormat.bytes(light.downloadedBytes)} / ${UiFormat.bytes(light.totalBytes)}")
                                 if (light.status == LightModelStatus.DOWNLOADING && light.speedBytesPerSec > 0) {
@@ -164,7 +165,7 @@ fun ModelManagerScreen(
                             Text(line, style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val detailLine = listOfNotNull(light.currentSource, light.currentFile).joinToString(" · ")
                             if (detailLine.isNotEmpty()) {
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(MonoDimens.spaceXS))
                                 Text(detailLine, style = MonoType.monoSmall, color = c.fgTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -175,48 +176,48 @@ fun ModelManagerScreen(
                         light.status != LightModelStatus.FAILED &&
                         light.status != LightModelStatus.READY
                     ) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(MonoDimens.spaceS))
                         Text(light.pauseReason, style = MonoType.meta, color = c.fgSecondary)
                     }
 
                     if (light.status == LightModelStatus.VERIFYING) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(MonoDimens.spaceM))
                         MonoLinearProgress(progress = null, modifier = Modifier.fillMaxWidth())
                     }
 
                     if (!light.sha256Note.isNullOrBlank() && !light.sha256Verified) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(MonoDimens.spaceS))
                         Text(light.sha256Note!!, style = MonoType.meta, color = c.fgSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
 
                     if (!light.error.isNullOrBlank() &&
                         (light.status == LightModelStatus.FAILED || light.status == LightModelStatus.PAUSED)
                     ) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(MonoDimens.spaceS))
                         Text(light.error, style = MonoType.meta, color = if (light.status == LightModelStatus.FAILED) c.danger else c.fgSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
 
-                    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(top = MonoDimens.spaceM)) {
                         when (light.status) {
                             LightModelStatus.NOT_DOWNLOADED -> Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End,
                             ) {
-                                MonoPrimaryButton("下载", onClick = actions.onDownloadLight, minHeight = 48.dp)
+                                MonoPrimaryButton("下载", onClick = actions.onDownloadLight)
                             }
                             LightModelStatus.DOWNLOADING -> Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                                horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceS, Alignment.End),
                             ) {
-                                MonoSecondaryButton("取消", onClick = { actions.onCancelLightDownload() }, minHeight = 48.dp)
-                                MonoPrimaryButton("暂停", onClick = actions.onPauseLightDownload, minHeight = 48.dp)
+                                MonoSecondaryButton("取消", onClick = { actions.onCancelLightDownload() })
+                                MonoPrimaryButton("暂停", onClick = actions.onPauseLightDownload)
                             }
                             LightModelStatus.PAUSED -> Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                                horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceS, Alignment.End),
                             ) {
-                                MonoSecondaryButton("取消", onClick = { actions.onCancelLightDownload() }, minHeight = 48.dp)
-                                MonoPrimaryButton("继续", onClick = actions.onResumeLightDownload, minHeight = 48.dp)
+                                MonoSecondaryButton("取消", onClick = { actions.onCancelLightDownload() })
+                                MonoPrimaryButton("继续", onClick = actions.onResumeLightDownload)
                             }
                             LightModelStatus.FAILED -> Row(
                                 Modifier.fillMaxWidth(),
@@ -227,18 +228,17 @@ fun ModelManagerScreen(
                             LightModelStatus.READY -> Row(
                                 Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                                horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceS, Alignment.End),
                             ) {
                                 if (light.sha256Verified) {
-                                    Icon(MonoIcons.Check, contentDescription = "SHA-256 已验证", tint = c.fgSecondary, modifier = Modifier.size(16.dp))
+                                    Icon(MonoIcons.Check, contentDescription = "SHA-256 已验证", tint = c.fgSecondary, modifier = Modifier.size(MonoDimens.iconSmall))
                                 }
-                                MonoSecondaryButton("校验", onClick = actions.onVerifyLight, minHeight = 44.dp)
+                                MonoSecondaryButton("校验", onClick = actions.onVerifyLight)
                                 if (state.currentModel != Audio8ModelId.PREVIEW_0_1B) {
                                     MonoPrimaryButton(
                                         "使用",
                                         onClick = { actions.onSelectModel(Audio8ModelId.PREVIEW_0_1B) },
                                         enabled = !state.synthesis.phase.isActive,
-                                        minHeight = 48.dp,
                                     )
                                 }
                             }
@@ -247,16 +247,16 @@ fun ModelManagerScreen(
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(MonoDimens.spaceM))
 
                 // 0.6B block
                 val qProgress = if (quality.totalBytes > 0) {
                     (quality.downloadedBytes.toFloat() / quality.totalBytes).coerceIn(0f, 1f)
                 } else 0f
-                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                Column(Modifier.fillMaxWidth().padding(vertical = MonoDimens.spaceM)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("0.6B", style = MonoType.bodyMedium, color = c.fg, maxLines = 1)
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(MonoDimens.spaceS))
                         Text(
                             "INT4 · ${
                                 quality.totalBytes.takeIf { it > 0 }?.let { UiFormat.bytes(it) }
@@ -285,9 +285,9 @@ fun ModelManagerScreen(
 
                     when (quality.status) {
                         QualityModelStatus.DOWNLOADING, QualityModelStatus.PAUSED -> {
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(MonoDimens.spaceM))
                             MonoLinearProgress(progress = qProgress, modifier = Modifier.fillMaxWidth())
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(MonoDimens.spaceS))
                             val line = buildList {
                                 add("${UiFormat.bytes(quality.downloadedBytes)} / ${UiFormat.bytes(quality.totalBytes)}")
                                 if (quality.status == QualityModelStatus.DOWNLOADING && quality.speedBytesPerSec > 0) {
@@ -300,7 +300,7 @@ fun ModelManagerScreen(
                             Text(line, style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val detailLine = listOfNotNull(quality.currentSource, quality.currentFile).joinToString(" · ")
                             if (detailLine.isNotEmpty()) {
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(MonoDimens.spaceXS))
                                 Text(detailLine, style = MonoType.monoSmall, color = c.fgTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -311,71 +311,70 @@ fun ModelManagerScreen(
                         quality.status != QualityModelStatus.FAILED &&
                         quality.status != QualityModelStatus.INSTALLED
                     ) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(MonoDimens.spaceS))
                         Text(quality.pauseReason, style = MonoType.meta, color = c.fgSecondary)
                     }
 
                     if (quality.status == QualityModelStatus.VERIFYING) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(MonoDimens.spaceM))
                         MonoLinearProgress(progress = null, modifier = Modifier.fillMaxWidth())
                     }
 
                     if (!quality.sha256Note.isNullOrBlank()) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(MonoDimens.spaceS))
                         Text(quality.sha256Note!!, style = MonoType.meta, color = c.fgSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
 
                     if (!quality.error.isNullOrBlank() &&
                         (quality.status == QualityModelStatus.FAILED || quality.status == QualityModelStatus.PAUSED)
                     ) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(MonoDimens.spaceS))
                         Text(quality.error, style = MonoType.meta, color = if (quality.status == QualityModelStatus.FAILED) c.danger else c.fgSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
 
                     // Action rows
-                    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(top = MonoDimens.spaceM)) {
                         when (quality.status) {
                             QualityModelStatus.NOT_DOWNLOADED -> Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End,
                             ) {
-                                MonoPrimaryButton("下载", onClick = actions.onDownloadQuality, minHeight = 48.dp)
+                                MonoPrimaryButton("下载", onClick = actions.onDownloadQuality)
                             }
                             QualityModelStatus.DOWNLOADING -> Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                                horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceS, Alignment.End),
                             ) {
-                                MonoSecondaryButton("取消", onClick = { showCancelConfirm = true }, minHeight = 48.dp)
-                                MonoPrimaryButton("暂停", onClick = actions.onPauseDownload, minHeight = 48.dp)
+                                MonoSecondaryButton("取消", onClick = { showCancelConfirm = true })
+                                MonoPrimaryButton("暂停", onClick = actions.onPauseDownload)
                             }
                             QualityModelStatus.PAUSED -> Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                                horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceS, Alignment.End),
                             ) {
-                                MonoSecondaryButton("取消", onClick = { showCancelConfirm = true }, minHeight = 48.dp)
-                                MonoPrimaryButton("继续", onClick = actions.onResumeDownload, minHeight = 48.dp)
+                                MonoSecondaryButton("取消", onClick = { showCancelConfirm = true })
+                                MonoPrimaryButton("继续", onClick = actions.onResumeDownload)
                             }
                             QualityModelStatus.FAILED -> Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                                horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceS, Alignment.End),
                             ) {
                                 MonoTextButton("重试", onClick = actions.onRetryQuality)
                             }
                             QualityModelStatus.INSTALLED -> Row(
                                 Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                                horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceS, Alignment.End),
                             ) {
                                 if (quality.sha256Verified) {
-                                    Icon(MonoIcons.Check, contentDescription = "SHA-256 已验证", tint = c.fgSecondary, modifier = Modifier.size(16.dp))
+                                    Icon(MonoIcons.Check, contentDescription = "SHA-256 已验证", tint = c.fgSecondary, modifier = Modifier.size(MonoDimens.iconSmall))
                                 }
-                                MonoSecondaryButton("校验", onClick = actions.onVerifyQuality, minHeight = 44.dp)
+                                MonoSecondaryButton("校验", onClick = actions.onVerifyQuality)
                                 if (state.currentModel != Audio8ModelId.PREVIEW_0_6B) {
                                     MonoPrimaryButton(
                                         "使用",
                                         onClick = { actions.onSelectModel(Audio8ModelId.PREVIEW_0_6B) },
                                         enabled = !state.synthesis.phase.isActive,
-                                        minHeight = 48.dp,
                                     )
                                 }
                             }
@@ -408,9 +407,9 @@ fun ModelManagerScreen(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .monoClickable(shape = RoundedCornerShape(22.dp), pressOverlay = false, scaleOnPress = 0.99f, onClick = { hardwareOpen = !hardwareOpen })
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                        .heightIn(min = MonoDimens.rowHeight)
+                        .monoClickable(shape = RoundedCornerShape(MonoDimens.radiusControl), pressOverlay = false, scaleOnPress = 0.99f, onClick = { hardwareOpen = !hardwareOpen })
+                        .padding(horizontal = MonoDimens.spaceXS, vertical = MonoDimens.spaceS),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("设备与基准", style = MonoType.bodyMedium, color = c.fg, modifier = Modifier.weight(1f))
@@ -418,7 +417,7 @@ fun ModelManagerScreen(
                         imageVector = MonoIcons.ChevronDown,
                         contentDescription = null,
                         tint = c.fgSecondary,
-                        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = hwAngle },
+                        modifier = Modifier.size(MonoDimens.iconSmall).graphicsLayer { rotationZ = hwAngle },
                     )
                 }
 
@@ -453,16 +452,16 @@ fun ModelManagerScreen(
                         },
                     )
                     if (hw.nnapiAvailable == false && !hw.nnapiNote.isNullOrBlank()) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(MonoDimens.spaceS))
                         Text(hw.nnapiNote!!, style = MonoType.meta, color = c.fgSecondary)
                     }
                     hw.error?.let {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(MonoDimens.spaceS))
                         Text(it, style = MonoType.meta, color = c.danger)
                     }
                     Row(
                         Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceS, Alignment.End),
                     ) {
                         MonoTextButton(
                             if (hw.isDetecting || hw.detected) "重新检测" else "检测硬件",
@@ -484,16 +483,16 @@ fun ModelManagerScreen(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
+                                    .heightIn(min = MonoDimens.rowHeightCompact)
                                     .monoPlainClickable(onClick = { reasonsOpen = !reasonsOpen }),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("推荐依据", style = MonoType.label, color = c.fgSecondary, modifier = Modifier.weight(1f))
+                                Text("推荐依据", style = MonoType.bodyMedium, color = c.fgSecondary, modifier = Modifier.weight(1f))
                                 Icon(
                                     imageVector = if (reasonsOpen) MonoIcons.ChevronDown else MonoIcons.ChevronRight,
                                     contentDescription = null,
                                     tint = c.fgSecondary,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(MonoDimens.iconSmall),
                                 )
                             }
                             AnimatedVisibility(
@@ -505,9 +504,9 @@ fun ModelManagerScreen(
                                     (rec.reasons + rec.fallbackReasons).forEach { reason ->
                                         Text(
                                             "·  $reason",
-                                            style = MonoType.label,
+                                            style = MonoType.meta,
                                             color = c.fgSecondary,
-                                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = MonoDimens.spaceXS),
                                         )
                                     }
                                 }
@@ -519,23 +518,22 @@ fun ModelManagerScreen(
                     Spacer(Modifier.height(8.dp))
                     val bm = state.benchmark
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp),
+                        Modifier.fillMaxWidth().padding(top = MonoDimens.spaceM),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("CPU 基准测试", style = MonoType.label, color = c.fg, modifier = Modifier.weight(1f))
+                        Text("CPU 基准测试", style = MonoType.bodyMedium, color = c.fg, modifier = Modifier.weight(1f))
                         MonoSecondaryButton(
                             text = if (bm.isRunning) "测试中" else "运行",
                             onClick = actions.onRunBenchmark,
                             enabled = !bm.isRunning && !state.synthesis.phase.isActive,
                             loading = bm.isRunning,
-                            minHeight = 48.dp,
                         )
                     }
                     if (bm.isRunning) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(MonoDimens.spaceM))
                         MonoLinearProgress(progress = bm.progress, modifier = Modifier.fillMaxWidth())
                         bm.stage?.let {
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(MonoDimens.spaceS))
                             Text(it, style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1)
                         }
                     }
@@ -548,7 +546,7 @@ fun ModelManagerScreen(
                         bm.framesPerSecond?.let { MonoFactRow("吞吐", String.format(Locale.US, "%.1f 帧/s", it)) }
                         bm.peakMemoryBytes?.let { MonoFactRow("峰值内存", fmtBytes(it)) }
                         bm.summary?.let {
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(MonoDimens.spaceS))
                             Text(it, style = MonoType.meta, color = c.fgSecondary)
                         }
                     }

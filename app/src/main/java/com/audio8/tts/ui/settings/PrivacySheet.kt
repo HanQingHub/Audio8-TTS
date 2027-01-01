@@ -46,6 +46,7 @@ import com.audio8.tts.ui.components.MonoPrimaryButton
 import com.audio8.tts.ui.components.MonoSheet
 import com.audio8.tts.ui.components.MonoTextButton
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoTheme
 import com.audio8.tts.ui.theme.MonoType
 
@@ -106,30 +107,30 @@ fun PrivacyGate(
     ) {
         Column(
             Modifier
-                .widthIn(max = 600.dp)
+                .widthIn(max = MonoDimens.maxContentWidth)
                 .fillMaxWidth()
                 .fillMaxSize()
-                .padding(horizontal = 24.dp)
-                .padding(top = 48.dp, bottom = 20.dp),
+                .padding(horizontal = MonoDimens.pageHorizontal)
+                .padding(top = 48.dp, bottom = MonoDimens.pageHorizontal),
         ) {
             BrandWaveMark(Modifier.size(width = 72.dp, height = 46.dp))
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(MonoDimens.spaceXL))
             Text("声息 Audio8", style = MonoType.title, color = c.fg, maxLines = 1)
-            Spacer(Modifier.height(8.dp))
-            Text("你的声音，留在本机。", style = MonoType.body.copy(fontSize = 17.sp), color = c.fgSecondary)
+            Spacer(Modifier.height(MonoDimens.spaceS))
+            Text("你的声音，留在本机。", style = MonoType.body, color = c.fgSecondary)
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(MonoDimens.spaceXL))
             PRIVACY_FACTS.forEachIndexed { idx, fact ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 15.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = MonoDimens.spaceL)) {
                     Text(
                         String.format(java.util.Locale.US, "%02d", idx + 1),
                         style = MonoType.monoSmall,
                         color = c.fgTertiary,
-                        modifier = Modifier.width(34.dp).padding(top = 1.dp),
+                        modifier = Modifier.width(32.dp).padding(top = 3.dp),
                     )
                     Text(
                         fact,
-                        style = MonoType.body.copy(fontSize = 14.sp, lineHeight = 21.sp, fontWeight = FontWeight.Normal),
+                        style = MonoType.body,
                         color = c.fg,
                         modifier = Modifier.weight(1f),
                     )
@@ -138,7 +139,7 @@ fun PrivacyGate(
 
             Spacer(Modifier.weight(1f))
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                Modifier.fillMaxWidth().padding(bottom = MonoDimens.spaceXS),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
             ) {
                 MonoTextButton("详细隐私说明", onClick = { showDetail = true }, color = c.fgSecondary)
@@ -150,7 +151,6 @@ fun PrivacyGate(
                     onAccept()
                 },
                 modifier = Modifier.fillMaxWidth(),
-                minHeight = 54.dp,
             )
         }
     }
@@ -165,19 +165,19 @@ fun PrivacyFullSheet(onDismiss: () -> Unit) {
     val c = LocalMonoColors.current
     MonoSheet(title = "隐私说明", onDismiss = onDismiss) {
         PRIVACY_FULL_FACTS.forEachIndexed { idx, fact ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = MonoDimens.spaceL)) {
                 Text(
                     String.format(java.util.Locale.US, "%02d", idx + 1),
                     style = MonoType.monoSmall,
                     color = c.fgTertiary,
-                    modifier = Modifier.width(30.dp).padding(top = 2.dp),
+                    modifier = Modifier.width(32.dp).padding(top = 3.dp),
                 )
                 SelectionContainer {
-                    Text(fact, style = MonoType.body.copy(fontSize = 14.sp, lineHeight = 22.sp), color = c.fg)
+                    Text(fact, style = MonoType.body, color = c.fg)
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(MonoDimens.spaceL))
         Text(
             "版本 ${Audio8AppInfo.VERSION_NAME} (${Audio8AppInfo.VERSION_CODE})",
             style = MonoType.monoSmall,

@@ -81,8 +81,8 @@ fun MonoSheet(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .padding(start = 20.dp, end = 8.dp),
+                    .heightIn(min = MonoDimens.rowHeight)
+                    .padding(start = MonoDimens.pageHorizontal, end = MonoDimens.spaceS),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -105,16 +105,16 @@ fun MonoSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 20.dp),
+                        .padding(horizontal = MonoDimens.pageHorizontal)
+                        .padding(bottom = MonoDimens.spaceXL),
                     content = content,
                 )
             } else {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 16.dp),
+                        .padding(horizontal = MonoDimens.pageHorizontal)
+                        .padding(bottom = MonoDimens.spaceXL),
                     content = content,
                 )
             }
@@ -143,7 +143,7 @@ fun MonoFactRow(
         Spacer(Modifier.width(16.dp))
         Text(
             text = value,
-            style = if (monoValue) MonoType.label else MonoType.label,
+            style = if (monoValue) MonoType.mono else MonoType.label,
             color = valueColor,
             modifier = Modifier.weight(1.4f),
             textAlign = androidx.compose.ui.text.style.TextAlign.End,
@@ -162,9 +162,9 @@ fun MonoInfoSheet(
     MonoSheet(title = title, onDismiss = onDismiss) {
         SelectionContainer {
             Column {
-                Text(body, style = MonoType.body, color = c.fg, lineHeight = androidx.compose.ui.unit.TextUnit(25f, androidx.compose.ui.unit.TextUnitType.Sp))
+                Text(body, style = MonoType.body, color = c.fg)
                 if (!footnote.isNullOrBlank()) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(MonoDimens.spaceL))
                     Text(footnote, style = MonoType.meta, color = c.fgSecondary)
                 }
             }

@@ -394,7 +394,7 @@ fun MonoPrimaryButton(
     progress: Float? = null,
     indeterminateProgress: Boolean = false,
     danger: Boolean = false,
-    minHeight: Dp = 54.dp,
+    minHeight: Dp = MonoDimens.buttonHeight,
     contentDescription: String? = null,
 ) {
     val c = LocalMonoColors.current
@@ -445,15 +445,15 @@ fun MonoPrimaryButton(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 13.dp),
+            modifier = Modifier.padding(horizontal = MonoDimens.spaceXL, vertical = MonoDimens.spaceM),
         ) {
             if (loading) {
-                MonoActivityIndicator(color = textColor, size = 15.dp)
-                Spacer(Modifier.width(8.dp))
+                MonoActivityIndicator(color = textColor, size = MonoDimens.iconSmall)
+                Spacer(Modifier.width(MonoDimens.spaceS))
             }
             Text(
                 text = text,
-                style = MonoType.buttonStrong,
+                style = MonoType.button,
                 color = textColor,
                 maxLines = 1,
                 softWrap = false,
@@ -481,7 +481,7 @@ fun MonoSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    minHeight: Dp = 50.dp,
+    minHeight: Dp = MonoDimens.buttonHeight,
     strongBorder: Boolean = false,
     contentColor: Color? = null,
     loading: Boolean = false,
@@ -520,11 +520,11 @@ fun MonoSecondaryButton(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp),
+            modifier = Modifier.padding(horizontal = MonoDimens.pageHorizontal, vertical = MonoDimens.spaceM),
         ) {
             if (loading) {
-                MonoActivityIndicator(size = 14.dp, color = contentColor ?: c.fg)
-                Spacer(Modifier.width(6.dp))
+                MonoActivityIndicator(size = MonoDimens.iconSmall, color = contentColor ?: c.fg)
+                Spacer(Modifier.width(MonoDimens.spaceS))
             }
             Text(
                 text = text,
@@ -554,8 +554,8 @@ fun MonoTextButton(
     val c = LocalMonoColors.current
     Box(
         modifier
-            .heightIn(min = 42.dp)
-            .sizeIn(minWidth = 44.dp)
+            .heightIn(min = MonoDimens.iconButton)
+            .sizeIn(minWidth = MonoDimens.iconButton)
             .monoClickable(
                 shape = CircleShape,
                 scaleOnPress = 0.94f,
@@ -585,8 +585,8 @@ fun MonoIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tint: Color = LocalMonoColors.current.fg,
-    iconSize: Dp = 20.dp,
-    size: Dp = 44.dp,
+    iconSize: Dp = MonoDimens.icon,
+    size: Dp = MonoDimens.iconButton,
     filled: Boolean = false,
 ) {
     val c = LocalMonoColors.current
@@ -660,7 +660,7 @@ fun MonoSwitch(
     }
     Box(
         modifier
-            .sizeIn(minWidth = 56.dp, minHeight = 48.dp)
+            .sizeIn(minWidth = 56.dp)
             .monoPlainClickable(enabled = enabled, role = Role.Switch) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onCheckedChange(!checked)
@@ -713,7 +713,7 @@ fun MonoSegmented(
             .background(c.track)
             .padding(4.dp),
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(if (compact) 38.dp else 42.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(if (compact) MonoDimens.iconButtonSmall else MonoDimens.iconButton)) {
             val count = options.size
             val segW = constraints.maxWidth.toFloat() / count.toFloat()
             val targetOffset = selectedIndex.coerceIn(0, count - 1) * segW
@@ -927,16 +927,23 @@ fun MonoNumericControlRow(
     Column(modifier.fillMaxWidth().graphicsLayer { alpha = contentAlpha }.padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = MonoType.label, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label, style = MonoType.bodyMedium, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (onInfo != null) {
                     Spacer(Modifier.width(2.dp))
-                    MonoIconButton(MonoIcons.Info, "查看 $label 说明", onInfo, tint = c.fgTertiary, iconSize = 14.dp, size = 34.dp)
+                    MonoIconButton(
+                        MonoIcons.Info,
+                        "查看 $label 说明",
+                        onInfo,
+                        tint = c.fgTertiary,
+                        iconSize = MonoDimens.iconSmall,
+                        size = MonoDimens.iconButtonSmall,
+                    )
                 }
             }
             Box(
                 Modifier
-                    .heightIn(min = 38.dp)
-                    .widthIn(min = 62.dp)
+                    .heightIn(min = MonoDimens.controlCompact)
+                    .widthIn(min = 64.dp)
                     .clip(CircleShape)
                     .background(c.tonal)
                     .drawBehind {
@@ -944,7 +951,7 @@ fun MonoNumericControlRow(
                         if (f > 0.004f) drawCircle(c.fg.copy(alpha = 0.08f * f), radius = size.maxDimension)
                     }
                     .monoPlainClickable(enabled = enabled, onClickLabel = "输入数值") { showInputDialog = true }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = MonoDimens.spaceM, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(valueText, style = MonoType.monoValue, color = c.fg, maxLines = 1, softWrap = false)
@@ -962,8 +969,8 @@ fun MonoNumericControlRow(
                 },
                 enabled = enabled && value > valueRange.start + 1e-6f,
                 tint = c.fg,
-                iconSize = 18.dp,
-                size = 40.dp,
+                iconSize = MonoDimens.icon,
+                size = MonoDimens.iconButton,
             )
             MonoSlider(
                 value = value,
@@ -984,8 +991,8 @@ fun MonoNumericControlRow(
                 },
                 enabled = enabled && value < valueRange.endInclusive - 1e-6f,
                 tint = c.fg,
-                iconSize = 18.dp,
-                size = 40.dp,
+                iconSize = MonoDimens.icon,
+                size = MonoDimens.iconButton,
             )
         }
         if (preview != null) {
@@ -1042,7 +1049,7 @@ fun MonoNumberInputDialog(
                 }
             },
             singleLine = true,
-            textStyle = MonoType.monoValue.copy(color = c.fg, fontSize = 22.sp),
+            textStyle = MonoType.monoTitle.copy(color = c.fg),
             cursorBrush = SolidColor(c.fg),
             keyboardOptions = KeyboardOptions(keyboardType = if (isInteger) KeyboardType.Number else KeyboardType.Decimal),
             keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -1050,9 +1057,9 @@ fun MonoNumberInputDialog(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(MonoDimens.radiusControl))
                         .background(if (invalid) c.danger.copy(alpha = 0.12f) else c.surfacePressed)
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(horizontal = MonoDimens.pageHorizontal, vertical = MonoDimens.spaceL),
                 ) { inner() }
             },
         )
@@ -1079,7 +1086,7 @@ fun MonoNumberInputDialog(
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             MonoSecondaryButton("取消", onDismiss, Modifier.weight(1f))
-            MonoPrimaryButton("确定", ::submit, Modifier.weight(1f), minHeight = 48.dp)
+            MonoPrimaryButton("确定", ::submit, Modifier.weight(1f))
         }
     }
 }
@@ -1111,7 +1118,7 @@ fun MonoLongInputDialog(
                 }
             },
             singleLine = true,
-            textStyle = MonoType.monoValue.copy(color = c.fg, fontSize = 22.sp),
+            textStyle = MonoType.monoTitle.copy(color = c.fg),
             cursorBrush = SolidColor(c.fg),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -1119,9 +1126,9 @@ fun MonoLongInputDialog(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(MonoDimens.radiusControl))
                         .background(if (invalid) c.danger.copy(alpha = 0.12f) else c.surfacePressed)
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(horizontal = MonoDimens.pageHorizontal, vertical = MonoDimens.spaceL),
                 ) { inner() }
             },
         )
@@ -1134,7 +1141,7 @@ fun MonoLongInputDialog(
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             MonoSecondaryButton("取消", onDismiss, Modifier.weight(1f))
-            MonoPrimaryButton("确定", ::submit, Modifier.weight(1f), minHeight = 48.dp)
+            MonoPrimaryButton("确定", ::submit, Modifier.weight(1f))
         }
     }
 }
@@ -1163,8 +1170,8 @@ fun MonoUnderlineField(
 
     Column(modifier.fillMaxWidth()) {
         if (label != null) {
-            Text(label, style = MonoType.meta.copy(fontWeight = FontWeight.Medium), color = c.fgSecondary)
-            Spacer(Modifier.height(2.dp))
+            Text(label, style = MonoType.label, color = c.fgSecondary)
+            Spacer(Modifier.height(MonoDimens.spaceXS))
         }
         BasicTextField(
             value = value,
@@ -1173,7 +1180,7 @@ fun MonoUnderlineField(
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused },
             enabled = enabled,
-            textStyle = MonoType.editorBody.copy(color = c.fg),
+            textStyle = MonoType.body.copy(color = c.fg),
             cursorBrush = SolidColor(c.fg),
             minLines = minLines,
             maxLines = maxLines,
@@ -1190,7 +1197,7 @@ fun MonoUnderlineField(
                     if (value.isEmpty()) {
                         Text(
                             placeholder,
-                            style = MonoType.editorBody,
+                            style = MonoType.body,
                             color = c.fgTertiary,
                             maxLines = minLines.coerceAtMost(2),
                             overflow = TextOverflow.Ellipsis,
@@ -1238,12 +1245,12 @@ fun MonoSettingRow(
     hairline: Boolean = false,
 ) {
     val c = LocalMonoColors.current
-    val rowShape = RoundedCornerShape(20.dp)
+    val rowShape = RoundedCornerShape(MonoDimens.radiusControl)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(rowShape)
-            .heightIn(min = 54.dp)
+            .heightIn(min = MonoDimens.rowHeight)
             .then(
                 if (onClick != null) Modifier.monoClickable(shape = rowShape, pressOverlay = true, scaleOnPress = 0.99f, onClick = onClick)
                 else Modifier,
@@ -1253,7 +1260,7 @@ fun MonoSettingRow(
     ) {
         Text(
             text = label,
-            style = MonoType.body,
+            style = MonoType.bodyMedium,
             color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1276,7 +1283,7 @@ fun MonoSettingRow(
         }
         if (showChevron) {
             Spacer(Modifier.width(2.dp))
-            Icon(MonoIcons.ChevronRight, contentDescription = null, tint = c.fgTertiary, modifier = Modifier.size(16.dp))
+            Icon(MonoIcons.ChevronRight, contentDescription = null, tint = c.fgTertiary, modifier = Modifier.size(MonoDimens.iconSmall))
         }
     }
 }
@@ -1289,10 +1296,10 @@ fun MonoSectionHeader(
 ) {
     val c = LocalMonoColors.current
     Row(
-        modifier = modifier.fillMaxWidth().padding(top = 24.dp, bottom = 6.dp),
+        modifier = modifier.fillMaxWidth().padding(top = MonoDimens.sectionTop, bottom = MonoDimens.sectionBottom),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MonoType.label.copy(fontSize = 13.sp, letterSpacing = 0.4.sp), color = c.fgSecondary, modifier = Modifier.weight(1f), maxLines = 1)
+        Text(title, style = MonoType.label, color = c.fgSecondary, modifier = Modifier.weight(1f), maxLines = 1)
         if (trailing != null) trailing()
     }
 }
@@ -1310,16 +1317,19 @@ fun MonoTopBar(
         modifier = modifier
             .fillMaxWidth()
             .height(MonoDimens.topBarHeight)
-            .padding(start = if (onBack != null) 8.dp else 20.dp, end = if (actions != null) 12.dp else 20.dp),
+            .padding(
+                start = if (onBack != null) MonoDimens.spaceS else MonoDimens.pageHorizontal,
+                end = if (actions != null) MonoDimens.spaceM else MonoDimens.pageHorizontal,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            MonoIconButton(MonoIcons.ChevronLeft, "返回", onBack, iconSize = 22.dp, size = 40.dp)
-            Spacer(Modifier.width(2.dp))
+            MonoIconButton(MonoIcons.ChevronLeft, "返回", onBack)
+            Spacer(Modifier.width(MonoDimens.spaceXS))
         }
         Text(
             text = title,
-            style = if (large) MonoType.title.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold) else MonoType.headline.copy(fontSize = 20.sp),
+            style = if (large) MonoType.title else MonoType.headline,
             color = c.fg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1338,7 +1348,7 @@ fun MonoDialogShell(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalMonoColors.current
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(MonoDimens.radiusSheet)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1346,16 +1356,16 @@ fun MonoDialogShell(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(
                 Modifier
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = MonoDimens.pageHorizontal)
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()
                     .shadow(18.dp, shape, clip = false)
                     .clip(shape)
                     .background(c.surface)
-                    .padding(24.dp),
+                    .padding(MonoDimens.spaceXL),
             ) {
                 Text(title, style = MonoType.headline, color = c.fg)
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(MonoDimens.spaceL))
                 content()
             }
         }
@@ -1374,16 +1384,15 @@ fun MonoConfirmDialog(
 ) {
     MonoDialogShell(title = title, onDismiss = onDismiss) {
         if (!message.isNullOrBlank()) {
-            Text(message, style = MonoType.body, color = LocalMonoColors.current.fgSecondary, lineHeight = 24.sp)
+            Text(message, style = MonoType.body, color = LocalMonoColors.current.fgSecondary)
             Spacer(Modifier.height(20.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceM), modifier = Modifier.fillMaxWidth()) {
             MonoSecondaryButton(dismissText, onDismiss, Modifier.weight(1f))
             MonoPrimaryButton(
                 text = confirmText,
                 onClick = { onDismiss(); onConfirm() },
                 modifier = Modifier.weight(1f),
-                minHeight = 48.dp,
                 danger = destructive,
             )
         }
@@ -1401,7 +1410,7 @@ fun MonoDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         containerColor = c.surface,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(MonoDimens.radiusControl),
         border = null,
         tonalElevation = 0.dp,
         shadowElevation = 12.dp,

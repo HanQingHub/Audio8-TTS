@@ -80,6 +80,7 @@ import com.audio8.tts.ui.components.monoPlainClickable
 import com.audio8.tts.ui.isModelInstalled
 import com.audio8.tts.ui.selectedVoice
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoMotion
 import com.audio8.tts.ui.theme.MonoTheme
 import com.audio8.tts.ui.theme.MonoType
@@ -121,14 +122,12 @@ fun VoicesScreen(
                             contentDescription = "新建音色",
                             onClick = onOpenClonePage,
                             tint = c.fg,
-                            iconSize = 20.dp,
                         )
                         MonoIconButton(
                             icon = MonoIcons.Settings,
                             contentDescription = "设置",
                             onClick = onOpenSettings,
                             tint = c.fgSecondary,
-                            iconSize = 20.dp,
                         )
                     },
                 )
@@ -148,18 +147,18 @@ fun VoicesScreen(
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 20.dp)
-                                        .padding(top = 20.dp, bottom = 6.dp),
+                                        .padding(horizontal = MonoDimens.pageHorizontal)
+                                        .padding(top = MonoDimens.spaceL, bottom = MonoDimens.spaceS),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(model.shortName, style = MonoType.meta, color = c.fgSecondary)
-                                    Spacer(Modifier.width(8.dp))
+                                    Text(model.shortName, style = MonoType.label, color = c.fgSecondary)
+                                    Spacer(Modifier.width(MonoDimens.spaceS))
                                     Text("${list.size}", style = MonoType.monoSmall, color = c.fgTertiary)
                                     Spacer(Modifier.weight(1f))
                                     if (model == state.currentModel) {
                                         Box(
                                             Modifier
-                                                .size(5.dp)
+                                                .size(6.dp)
                                                 .clip(CircleShape)
                                                 .background(c.fg)
                                                 .semantics { contentDescription = "当前模型" },
@@ -175,15 +174,15 @@ fun VoicesScreen(
 
                                 val canPreview = !voice.audioPath.isNullOrBlank()
                                 val rowBg by animateColorAsState(if (selected) c.tonal else Color.Transparent, MonoMotion.fastColor, label = "voiceItemBg")
-                                val rowShape = RoundedCornerShape(26.dp)
+                                val rowShape = RoundedCornerShape(MonoDimens.radiusCard)
                                 Column(Modifier.animateItem()) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 2.dp)
+                                            .padding(horizontal = MonoDimens.listRowInset, vertical = 2.dp)
                                             .clip(rowShape)
                                             .background(rowBg)
-                                            .heightIn(min = 68.dp)
+                                            .heightIn(min = MonoDimens.listRowHeight)
                                             .monoClickable(
                                                 shape = rowShape,
                                                 pressOverlay = false,
@@ -202,10 +201,10 @@ fun VoicesScreen(
                                                     }
                                                 },
                                             )
-                                            .padding(start = 12.dp, end = 4.dp),
+                                            .padding(start = MonoDimens.listRowStart, end = MonoDimens.listRowEnd),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(MonoDimens.iconButton), contentAlignment = Alignment.Center) {
                                             val playBg by animateColorAsState(if (playing) c.fg else c.tonal, MonoMotion.fastColor, label = "voicePlayBg")
                                             Box(
                                                 Modifier
@@ -242,7 +241,7 @@ fun VoicesScreen(
                                                         imageVector = if (isPlaying) MonoIcons.Stop else MonoIcons.Play,
                                                         contentDescription = null,
                                                         tint = if (isPlaying) c.bg else c.fg.copy(alpha = if (canPreview) 1f else 0.3f),
-                                                        modifier = Modifier.size(if (isPlaying) 14.dp else 16.dp),
+                                                        modifier = Modifier.size(MonoDimens.iconSmall),
                                                     )
                                                 }
                                             }
@@ -263,7 +262,7 @@ fun VoicesScreen(
                                             }
                                         }
 
-                                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                        Column(Modifier.weight(1f).padding(start = MonoDimens.spaceM)) {
                                             Text(
                                                 voice.displayName,
                                                 style = MonoType.bodyMedium,
@@ -272,12 +271,12 @@ fun VoicesScreen(
                                                 softWrap = false,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            Spacer(Modifier.height(3.dp))
+                                            Spacer(Modifier.height(2.dp))
                                             val meta = buildList {
                                                 add(if (voice.origin == VoiceOrigin.DEFAULT) "默认" else "克隆")
                                                 if (voice.durationMs > 0 && canPreview) add(UiFormat.durationSec(voice.durationMs))
                                             }.joinToString(" · ")
-                                            Text(meta, style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1)
+                                            Text(meta, style = MonoType.meta, color = c.fgSecondary, maxLines = 1)
                                         }
 
                                         if (selected) {
@@ -285,7 +284,7 @@ fun VoicesScreen(
                                                 MonoIcons.Check,
                                                 contentDescription = "当前音色",
                                                 tint = c.fg,
-                                                modifier = Modifier.size(19.dp),
+                                                modifier = Modifier.size(MonoDimens.icon),
                                             )
                                         }
 
@@ -295,7 +294,6 @@ fun VoicesScreen(
                                                 contentDescription = "音色菜单 ${voice.displayName}",
                                                 onClick = { menuVoiceId = voice.id },
                                                 tint = c.fgSecondary,
-                                                iconSize = 19.dp,
                                             )
                                             MonoDropdownMenu(
                                                 expanded = menuVoiceId == voice.id,
@@ -319,7 +317,7 @@ fun VoicesScreen(
                             }
                         }
                         item(key = "bottomSpace") {
-                            Spacer(Modifier.height(28.dp))
+                            Spacer(Modifier.height(MonoDimens.spaceXL))
                         }
                     }
                 }
@@ -374,8 +372,8 @@ private fun ToneStrip(
     val c = LocalMonoColors.current
     val haptics = LocalHapticFeedback.current
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        Modifier.fillMaxWidth().padding(horizontal = MonoDimens.pageHorizontal).padding(top = MonoDimens.spaceXS, bottom = MonoDimens.spaceM),
+        horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceS),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TonePreset.entries.forEach { tone ->
@@ -391,7 +389,7 @@ private fun ToneStrip(
             Box(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 38.dp)
+                    .heightIn(min = MonoDimens.controlCompact)
                     .graphicsLayer { scaleX = sc; scaleY = sc }
                     .clip(shape)
                     .background(bg)
@@ -407,7 +405,7 @@ private fun ToneStrip(
                             }
                         },
                     )
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                    .padding(horizontal = 4.dp, vertical = MonoDimens.spaceS),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(tone.label, style = MonoType.label, color = fg, maxLines = 1, softWrap = false)

@@ -66,15 +66,15 @@ fun UpdateSheet(state: UpdateState, actions: Audio8Actions) {
             style = MonoType.monoSmall,
             color = c.fgSecondary,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(MonoDimens.spaceXS))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = "v${info.version}",
-                style = MonoType.monoDisplay.copy(fontSize = 32.sp, lineHeight = 38.sp),
+                style = MonoType.monoTitle,
                 color = c.fg,
                 maxLines = 1,
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(MonoDimens.spaceM))
             Text(
                 text = "当前 v${state.currentVersion}",
                 style = MonoType.monoSmall,
@@ -83,7 +83,7 @@ fun UpdateSheet(state: UpdateState, actions: Audio8Actions) {
             )
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(MonoDimens.spaceL))
         MonoFactRow("安装包大小", info.sizeBytes?.let { UiFormat.bytes(it) } ?: "未知")
         formatPublishedAt(info.publishedAt)?.let { MonoFactRow("发布时间", it) }
         MonoFactRow(
@@ -93,9 +93,9 @@ fun UpdateSheet(state: UpdateState, actions: Audio8Actions) {
             valueColor = c.fgSecondary,
         )
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(MonoDimens.spaceL))
         Text("更新日志", style = MonoType.label, color = c.fg)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(MonoDimens.spaceS))
         val notesShape = RoundedCornerShape(MonoDimens.radiusControl)
         Box(
             Modifier
@@ -104,12 +104,12 @@ fun UpdateSheet(state: UpdateState, actions: Audio8Actions) {
                 .clip(notesShape)
                 .background(c.tonal)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = MonoDimens.spaceL, vertical = MonoDimens.spaceM),
         ) {
             UpdateNotesView(notes = info.notes)
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(MonoDimens.spaceL))
         when (state.phase) {
             UpdatePhase.DOWNLOADING -> DownloadProgressBlock(state)
             UpdatePhase.READY -> ReadyBlock(state)
@@ -118,12 +118,12 @@ fun UpdateSheet(state: UpdateState, actions: Audio8Actions) {
             else -> Unit
         }
 
-        Spacer(Modifier.height(20.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.height(MonoDimens.spaceXL))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceM)) {
             when (state.phase) {
                 UpdatePhase.AVAILABLE -> {
                     MonoSecondaryButton("稍后", actions.onCloseUpdateSheet, Modifier.weight(1f))
-                    MonoPrimaryButton("立即更新", actions.onDownloadUpdate, Modifier.weight(1f), minHeight = 48.dp)
+                    MonoPrimaryButton("立即更新", actions.onDownloadUpdate, Modifier.weight(1f))
                 }
                 UpdatePhase.DOWNLOADING -> {
                     MonoSecondaryButton(
@@ -132,7 +132,7 @@ fun UpdateSheet(state: UpdateState, actions: Audio8Actions) {
                         modifier = Modifier.weight(1f),
                         contentColor = c.danger,
                     )
-                    MonoPrimaryButton("后台下载", actions.onCloseUpdateSheet, Modifier.weight(1f), minHeight = 48.dp)
+                    MonoPrimaryButton("后台下载", actions.onCloseUpdateSheet, Modifier.weight(1f))
                 }
                 UpdatePhase.READY -> {
                     MonoSecondaryButton("稍后", actions.onCloseUpdateSheet, Modifier.weight(1f))
@@ -140,19 +140,18 @@ fun UpdateSheet(state: UpdateState, actions: Audio8Actions) {
                         text = if (state.canInstallPackages) "安装更新" else "去允许安装",
                         onClick = actions.onInstallUpdate,
                         modifier = Modifier.weight(1f),
-                        minHeight = 48.dp,
                     )
                 }
                 UpdatePhase.ERROR -> {
                     MonoSecondaryButton("关闭", actions.onCloseUpdateSheet, Modifier.weight(1f))
-                    MonoPrimaryButton("重试下载", actions.onDownloadUpdate, Modifier.weight(1f), minHeight = 48.dp)
+                    MonoPrimaryButton("重试下载", actions.onDownloadUpdate, Modifier.weight(1f))
                 }
                 UpdatePhase.CHECKING, UpdatePhase.IDLE -> {
                     MonoSecondaryButton("关闭", actions.onCloseUpdateSheet, Modifier.weight(1f))
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(MonoDimens.spaceXS))
     }
 }
 
@@ -164,7 +163,7 @@ private fun DownloadProgressBlock(state: UpdateState) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         Text(
             text = percentText,
-            style = MonoType.monoDisplay.copy(fontSize = 28.sp, lineHeight = 34.sp),
+            style = MonoType.monoTitle,
             color = c.fg,
             maxLines = 1,
         )
@@ -180,12 +179,12 @@ private fun DownloadProgressBlock(state: UpdateState) {
             style = MonoType.monoSmall,
             color = c.fgSecondary,
             maxLines = 1,
-            modifier = Modifier.padding(bottom = 4.dp),
+            modifier = Modifier.padding(bottom = MonoDimens.spaceXS),
         )
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(MonoDimens.spaceM))
     MonoLinearProgress(progress, height = 3.dp)
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(MonoDimens.spaceS))
     Text(
         text = buildString {
             if (state.speedBytesPerSec > 0.0) append("${UiFormat.speed(state.speedBytesPerSec)} · ")
@@ -204,13 +203,13 @@ private fun ReadyBlock(state: UpdateState) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(shape)
             .background(c.tonal)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = MonoDimens.spaceL, vertical = MonoDimens.spaceM),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(MonoIcons.Check, contentDescription = null, tint = c.fg, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(10.dp))
+        Icon(MonoIcons.Check, contentDescription = null, tint = c.fg, modifier = Modifier.size(MonoDimens.icon))
+        Spacer(Modifier.width(MonoDimens.spaceM))
         Column(Modifier.weight(1f)) {
             Text("安装包已就绪", style = MonoType.label, color = c.fg)
             val detail = buildString {
@@ -238,9 +237,9 @@ private fun ErrorBox(message: String) {
         color = c.danger,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(shape)
             .background(c.danger.copy(alpha = 0.10f))
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = MonoDimens.spaceL, vertical = MonoDimens.spaceM),
     )
 }
 

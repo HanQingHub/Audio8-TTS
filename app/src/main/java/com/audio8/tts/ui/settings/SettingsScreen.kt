@@ -64,6 +64,7 @@ import com.audio8.tts.ui.components.MonoSwitch
 import com.audio8.tts.ui.components.MonoTopBar
 import com.audio8.tts.ui.components.monoPlainClickable
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoTheme
 import com.audio8.tts.ui.theme.MonoType
 import com.audio8.tts.ui.theme.MonoMotion
@@ -131,7 +132,7 @@ fun SettingsScreen(
             ),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
+        Column(Modifier.widthIn(max = MonoDimens.maxContentWidth).fillMaxSize()) {
             MonoTopBar(title = "设置", onBack = onBack)
 
             Column(
@@ -139,22 +140,19 @@ fun SettingsScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
+                    .padding(horizontal = MonoDimens.pageHorizontal)
+                    .padding(bottom = MonoDimens.spaceXL),
             ) {
                 MonoSectionHeader("通用")
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("外观", style = MonoType.bodyMedium, color = c.fg, modifier = Modifier.weight(1f))
-                    Spacer(Modifier.width(12.dp))
+                Column(Modifier.fillMaxWidth().padding(vertical = MonoDimens.spaceS)) {
+                    Text("外观", style = MonoType.bodyMedium, color = c.fg)
+                    Spacer(Modifier.height(MonoDimens.spaceXS))
                     MonoSegmented(
                         options = listOf("跟随系统", "浅色", "深色"),
                         selectedIndex = ThemeMode.entries.indexOf(state.themeMode).coerceAtLeast(0),
                         onSelect = { idx -> actions.onThemeModeChange(ThemeMode.entries[idx]) },
                         compact = true,
-                        modifier = Modifier.selectableGroup(),
+                        modifier = Modifier.fillMaxWidth().selectableGroup(),
                     )
                 }
                 MonoSettingRow(
@@ -204,8 +202,8 @@ fun SettingsScreen(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .monoClickable(shape = RoundedCornerShape(22.dp), pressOverlay = false, scaleOnPress = 0.99f, onClickLabel = "版本号", onClick = onVersionTap),
+                        .heightIn(min = MonoDimens.rowHeight)
+                        .monoClickable(shape = RoundedCornerShape(MonoDimens.radiusControl), pressOverlay = false, scaleOnPress = 0.99f, onClickLabel = "版本号", onClick = onVersionTap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("版本", style = MonoType.bodyMedium, color = c.fg, modifier = Modifier.weight(1f))
@@ -221,8 +219,8 @@ fun SettingsScreen(
                         exit = fadeOut(MonoMotion.fast) + shrinkHorizontally(MonoMotion.expandSize),
                     ) {
                         Row(
-                            Modifier.padding(start = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            Modifier.padding(start = MonoDimens.spaceM),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             repeat(Audio8AppInfo.TAPS_TO_UNLOCK) { i ->
@@ -231,11 +229,11 @@ fun SettingsScreen(
                                     animationSpec = MonoMotion.fastColor,
                                     label = "unlockDot$i",
                                 )
-                                Box(Modifier.size(5.dp).clip(CircleShape).background(dotColor))
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
                             }
                         }
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(MonoDimens.spaceS))
                 }
                 MonoFactRow("0.1B 许可", "Community License v1.0", monoValue = false, valueColor = c.fgSecondary)
                 MonoFactRow("0.6B 许可", "Apache 2.0", monoValue = false, valueColor = c.fgSecondary)
@@ -276,11 +274,11 @@ private fun LicenseSheet(onDismiss: () -> Unit) {
         SelectionContainer {
             Text(
                 text,
-                style = MonoType.meta.copy(fontFamily = FontFamily.Monospace, lineHeight = 17.sp),
+                style = MonoType.monoSmall,
                 color = c.fgSecondary,
             )
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(MonoDimens.spaceL))
 
         Text("0.6B 模型权重", style = MonoType.label, color = c.fg)
         Text("Apache License 2.0", style = MonoType.meta, color = c.fgSecondary, modifier = Modifier.padding(top = 2.dp))

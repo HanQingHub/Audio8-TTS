@@ -86,6 +86,7 @@ import com.audio8.tts.ui.isModelReady
 import com.audio8.tts.ui.selectedVoice
 import com.audio8.tts.ui.theme.LocalAnimationsEnabled
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoMotion
 import com.audio8.tts.ui.theme.MonoType
 import java.io.File
@@ -137,12 +138,12 @@ fun StudioModelSheet(
                     MonoSecondaryButton("切换", onClick = {
                         actions.onSelectModel(Audio8ModelId.PREVIEW_0_1B)
                         onDismiss()
-                    }, minHeight = 40.dp)
+                    }, minHeight = MonoDimens.controlCompact)
                 }
-                LightModelStatus.DOWNLOADING -> MonoSecondaryButton("暂停", onClick = actions.onPauseLightDownload, minHeight = 40.dp)
-                LightModelStatus.PAUSED -> MonoPrimaryButton("继续", onClick = actions.onResumeLightDownload, minHeight = 40.dp)
+                LightModelStatus.DOWNLOADING -> MonoSecondaryButton("暂停", onClick = actions.onPauseLightDownload, minHeight = MonoDimens.controlCompact)
+                LightModelStatus.PAUSED -> MonoPrimaryButton("继续", onClick = actions.onResumeLightDownload, minHeight = MonoDimens.controlCompact)
                 LightModelStatus.FAILED -> MonoTextButton("重试", onClick = actions.onRetryLight)
-                LightModelStatus.NOT_DOWNLOADED -> MonoPrimaryButton("下载", onClick = actions.onDownloadLight, minHeight = 40.dp)
+                LightModelStatus.NOT_DOWNLOADED -> MonoPrimaryButton("下载", onClick = actions.onDownloadLight, minHeight = MonoDimens.controlCompact)
                 else -> Unit
             }
         }
@@ -204,12 +205,12 @@ fun StudioModelSheet(
                     MonoSecondaryButton("切换", onClick = {
                         actions.onSelectModel(Audio8ModelId.PREVIEW_0_6B)
                         onDismiss()
-                    }, minHeight = 40.dp)
+                    }, minHeight = MonoDimens.controlCompact)
                 }
-                QualityModelStatus.DOWNLOADING -> MonoSecondaryButton("暂停", onClick = actions.onPauseDownload, minHeight = 40.dp)
-                QualityModelStatus.PAUSED -> MonoPrimaryButton("继续", onClick = actions.onResumeDownload, minHeight = 40.dp)
-                QualityModelStatus.FAILED -> MonoSecondaryButton("重试", onClick = actions.onRetryQuality, minHeight = 40.dp)
-                QualityModelStatus.NOT_DOWNLOADED -> MonoPrimaryButton("下载", onClick = actions.onDownloadQuality, minHeight = 40.dp)
+                QualityModelStatus.DOWNLOADING -> MonoSecondaryButton("暂停", onClick = actions.onPauseDownload, minHeight = MonoDimens.controlCompact)
+                QualityModelStatus.PAUSED -> MonoPrimaryButton("继续", onClick = actions.onResumeDownload, minHeight = MonoDimens.controlCompact)
+                QualityModelStatus.FAILED -> MonoSecondaryButton("重试", onClick = actions.onRetryQuality, minHeight = MonoDimens.controlCompact)
+                QualityModelStatus.NOT_DOWNLOADED -> MonoPrimaryButton("下载", onClick = actions.onDownloadQuality, minHeight = MonoDimens.controlCompact)
                 else -> Unit
             }
         }
@@ -262,32 +263,33 @@ private fun ModelSheetBlock(
 ) {
     val c = LocalMonoColors.current
     val bg by animateColorAsState(if (selected) c.tonal else Color.Transparent, MonoMotion.fastColor, label = "modelBlockBg")
+    val blockShape = RoundedCornerShape(MonoDimens.radiusCard)
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(blockShape)
             .background(bg)
-            .monoClickable(shape = RoundedCornerShape(24.dp), pressOverlay = false, scaleOnPress = 0.985f, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .monoClickable(shape = blockShape, pressOverlay = false, scaleOnPress = 0.985f, onClick = onClick)
+            .padding(horizontal = MonoDimens.spaceL, vertical = MonoDimens.spaceM),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MonoType.bodyMedium, color = c.fg, maxLines = 1)
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(MonoDimens.spaceS))
                 Text(subtitle, style = MonoType.meta, color = c.fgSecondary, maxLines = 1)
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(MonoDimens.spaceXS))
             Text(statusText, style = MonoType.monoSmall, color = if (selected) c.fg else c.fgSecondary, maxLines = 1)
             if (progress != null || progressIndeterminate) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(MonoDimens.spaceS))
                 MonoLinearProgress(progress = progress, modifier = Modifier.fillMaxWidth(), color = c.fg)
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(MonoDimens.spaceM))
         if (selected) {
-            Icon(MonoIcons.Check, contentDescription = "当前模型", tint = c.fg, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(4.dp))
+            Icon(MonoIcons.Check, contentDescription = "当前模型", tint = c.fg, modifier = Modifier.size(MonoDimens.icon))
+            Spacer(Modifier.width(MonoDimens.spaceXS))
         }
         trailing()
     }
@@ -307,20 +309,20 @@ fun StudioVoiceSheet(
         groups.forEach { model ->
             val list = state.voices.filter { it.compatibleModel == model }
             Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().padding(top = MonoDimens.spaceM, bottom = MonoDimens.spaceXS),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     model.shortName,
-                    style = MonoType.meta.copy(fontWeight = FontWeight.Medium),
+                    style = MonoType.label,
                     color = c.fgSecondary,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(MonoDimens.spaceS))
                 Text("${list.size}", style = MonoType.monoSmall, color = c.fgTertiary)
             }
             if (list.isEmpty()) {
                 Row(
-                    Modifier.fillMaxWidth().height(44.dp),
+                    Modifier.fillMaxWidth().height(MonoDimens.iconButton),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -362,11 +364,11 @@ fun StudioVoiceSheet(
                         },
                         onPreview = { actions.onToggleVoicePreview(voice.id) },
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(MonoDimens.spaceXS))
                 }
             }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(MonoDimens.spaceL))
         MonoSecondaryButton(
             text = "新建音色",
             onClick = {
@@ -375,7 +377,7 @@ fun StudioVoiceSheet(
             },
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(MonoDimens.spaceXS))
     }
 }
 
@@ -394,24 +396,24 @@ internal fun StudioVoiceSheetRow(
     val c = LocalMonoColors.current
     val canPreview = !voice.audioPath.isNullOrBlank()
     val rowBg by animateColorAsState(if (selected) c.tonal else Color.Transparent, MonoMotion.fastColor, label = "voiceRowBg")
-    val rowShape = RoundedCornerShape(24.dp)
+    val rowShape = RoundedCornerShape(MonoDimens.radiusControl)
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 62.dp)
+            .heightIn(min = MonoDimens.sheetRowHeight)
             .clip(rowShape)
             .background(rowBg)
             .monoClickable(shape = rowShape, pressOverlay = false, scaleOnPress = 0.985f, onClick = onSelect)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = MonoDimens.spaceM, vertical = MonoDimens.spaceS),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(40.dp),
+            Modifier.size(MonoDimens.iconButton),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 Modifier
-                    .size(38.dp)
+                    .size(MonoDimens.controlCompact)
                     .clip(CircleShape)
                     .background(if (playing || selected) c.tonalStrong else c.tonal)
                     .semantics {
@@ -441,12 +443,12 @@ internal fun StudioVoiceSheetRow(
                         imageVector = if (isPlaying) MonoIcons.Stop else MonoIcons.Play,
                         contentDescription = null,
                         tint = c.fg.copy(alpha = if (canPreview) 1f else 0.3f),
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(MonoDimens.iconSmall),
                     )
                 }
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(MonoDimens.spaceM))
         Column(Modifier.weight(1f)) {
             Text(voice.displayName, style = MonoType.bodyMedium, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val meta = buildList {
@@ -454,7 +456,7 @@ internal fun StudioVoiceSheetRow(
                 if (voice.durationMs > 0 && canPreview) add(UiFormat.durationSec(voice.durationMs))
             }.joinToString(" · ")
             if (meta.isNotEmpty()) {
-                Text(meta, style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1)
+                Text(meta, style = MonoType.meta, color = c.fgSecondary, maxLines = 1)
             }
         }
         if (!compatibleNow) {
@@ -462,15 +464,15 @@ internal fun StudioVoiceSheetRow(
                 Modifier
                     .clip(CircleShape)
                     .background(c.tonalStrong)
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                    .padding(horizontal = MonoDimens.spaceS, vertical = 2.dp),
             ) {
                 Text(voice.compatibleModel.shortName, style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1)
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(MonoDimens.spaceS))
         }
         if (selected) {
-            Icon(MonoIcons.Check, contentDescription = "当前音色", tint = c.fg, modifier = Modifier.size(19.dp))
-            Spacer(Modifier.width(4.dp))
+            Icon(MonoIcons.Check, contentDescription = "当前音色", tint = c.fg, modifier = Modifier.size(MonoDimens.icon))
+            Spacer(Modifier.width(MonoDimens.spaceXS))
         }
     }
 }
@@ -488,7 +490,7 @@ fun StudioSoundSheet(
     MonoSheet(title = "声音调节", onDismiss = onDismiss) {
         TonePicker(selected = s.tone, onSelect = actions.onToneChange)
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(MonoDimens.spaceXL))
         MonoNumericControlRow(
             label = "语速",
             valueText = String.format(Locale.US, "%.2f×", s.speechRate),
@@ -505,7 +507,7 @@ fun StudioSoundSheet(
             },
         )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(MonoDimens.spaceM))
         MonoNumericControlRow(
             label = "音高",
             valueText = when {
@@ -526,17 +528,17 @@ fun StudioSoundSheet(
             },
         )
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(MonoDimens.spaceXL))
         Text(
             "标注语言",
-            style = MonoType.label.copy(fontSize = 13.sp),
+            style = MonoType.label,
             color = c.fgSecondary,
-            modifier = Modifier.padding(bottom = 10.dp),
+            modifier = Modifier.padding(bottom = MonoDimens.spaceS),
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceS),
+            verticalArrangement = Arrangement.spacedBy(MonoDimens.spaceS),
         ) {
             Audio8Language.entries.forEach { lang ->
                 val selected = state.synthesis.language == lang
@@ -551,14 +553,14 @@ fun StudioSoundSheet(
                 Box(
                     Modifier
                         .graphicsLayer { scaleX = sc; scaleY = sc }
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = MonoDimens.controlCompact)
                         .clip(shape)
                         .background(bg)
                         .monoClickable(shape = shape, pressOverlay = false, scaleOnPress = 0.93f, onClickLabel = "标注语言 ${lang.label}", onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             actions.onLanguageChange(lang)
                         })
-                        .padding(horizontal = 15.dp, vertical = 9.dp),
+                        .padding(horizontal = MonoDimens.spaceL, vertical = MonoDimens.spaceS),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -572,7 +574,7 @@ fun StudioSoundSheet(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(MonoDimens.spaceL))
         MonoSettingRow(
             label = "流式输出",
             hairline = false,
@@ -584,7 +586,7 @@ fun StudioSoundSheet(
                 )
             },
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(MonoDimens.spaceXS))
     }
 }
 
@@ -596,8 +598,8 @@ private fun TonePicker(
     val haptics = LocalHapticFeedback.current
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceS),
+        verticalArrangement = Arrangement.spacedBy(MonoDimens.spaceS),
     ) {
         TonePreset.entries.forEach { tone ->
             ToneChip(
@@ -613,7 +615,7 @@ private fun TonePicker(
             )
         }
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(MonoDimens.spaceM))
     Box(
         modifier = Modifier.fillMaxWidth().height(76.dp),
         contentAlignment = Alignment.Center,
@@ -646,11 +648,11 @@ private fun ToneChip(
     Box(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .heightIn(min = 40.dp)
+            .heightIn(min = MonoDimens.controlCompact)
             .clip(shape)
             .background(bg)
             .monoClickable(shape = shape, pressOverlay = false, scaleOnPress = 0.92f, onClickLabel = "音色风格 ${tone.label}", onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 9.dp),
+            .padding(horizontal = MonoDimens.spaceS, vertical = MonoDimens.spaceS),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -683,11 +685,11 @@ fun StudioResultDetailsSheet(
                 )
             }
             syn.statusMessage?.takeIf { it.isNotBlank() }?.let {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(MonoDimens.spaceM))
                 Text(it, style = MonoType.meta, color = c.fgSecondary)
             }
             if (state.canSynthesize) {
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(MonoDimens.spaceXL))
                 MonoPrimaryButton("重试合成", onClick = {
                     onDismiss()
                     actions.onSynthesize()
@@ -700,7 +702,7 @@ fun StudioResultDetailsSheet(
             SelectionContainer {
                 Text(result.text, style = MonoType.body, color = c.fg)
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(MonoDimens.spaceL))
             val m = result.metrics
             val quant = result.quantization.ifBlank { result.model.quantization }
             MonoFactRow("模型与精度", "${result.model.shortName} · $quant")

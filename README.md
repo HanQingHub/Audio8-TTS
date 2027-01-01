@@ -2,12 +2,19 @@
 
 基于 **ONNX Runtime** 的真实端侧语音合成应用：**Audio8 TTS Preview 0.1B（INT8）** 与 **Audio8 TTS Preview 0.6B（INT4）** 均按需在线下载（分卷、断点续传、仅 Wi-Fi、空间检查、SHA-256、多源回退），APK 不内置模型权重。两款模型均通过同一套 Kotlin 推理引擎在本机完成文本 → codec tokens → 44.1 kHz 波形的全部计算，不上传文本与声音。
 
-- 应用名 / 包名：声息 Audio8 / `com.audio8.tts`，版本 `1.2.0 (3)`
-- 安装包：`dist/Audio8-TTS-1.2.0-release-debugsigned.apk`（73,860,417 字节，`minifyEnabled=false`，**使用 debug 签名**，正式上架前需换发布签名）
-- SHA-256：`5c1263ddf53b5862ac0216a77b71de62d7e15953baebd4636e726e96249ae054`（1.2.0：黑白极简胶囊与动效全面翻新、去外框/去直角/去说明文字、音色均衡曲线与参数动效、波形拖动定位播放、修复图标圆环几何与文本首尾空格导致的结果态按钮误判）
+- 应用名 / 包名：声息 Audio8 / `com.audio8.tts`，版本 `1.2.1 (4)`
+- 安装包：`dist/Audio8-TTS-1.2.1-release-debugsigned.apk`（73,860,417 字节，`minifyEnabled=false`，**使用 debug 签名**，正式上架前需换发布签名）
+- SHA-256：`56a077bc8184f0cfff8900bf7bfde008488815a228cd593b5e26ee0b4b560618`（1.2.1：全站字号/字重/控件尺寸/圆角/间距统一到 6 档字号与统一 token，修复设置页分段控件挤掉标签；保留 1.2.0 极简胶囊动效与 1.1.0 音频/引擎修复）
 - 支持 ABI：`arm64-v8a`、`x86_64`；`minSdk 26`（Android 8.0），`targetSdk 34`，`compileSdk 36`
 
-> **1.2.0 更新摘要（本轮最新，全部构建与 245 项单测通过）**
+> **1.2.1 更新摘要（本轮最新，全部构建与 245 项单测通过）**
+> - **字体与字号阶梯统一**：`Type.kt` 重写为严格 6 档字号（12 / 14 / 16 / 20 / 28 / 36 sp）与 3 档字重（Normal / Medium / SemiBold），字距全部归零；清除 24 处 `.copy(fontSize = …)` 就地覆盖与 `buttonStrong`/`editorBody`/`display` 旧样式。无衬线体只用于界面文案，等宽 tabular 数字只用于时间、数值与参数读数。
+> - **控件尺寸 token 化**：主/次按钮统一 52dp 高；图标按钮只有 44dp（20dp 图标）与 36dp（16dp 图标）两档；分段控件内高 36 / 44dp；列表行 72dp、设置行 56dp、sheet 行 64dp；顶栏与底栏 56dp；对话框/Sheet 圆角 32dp；页边距 20dp；圆角只有 16 / 24 / 28 / 32 四档，间距只有 4 / 8 / 12 / 16 / 24 五档（`Dimens.kt` 新增 `spaceXS…XL`、`radiusSmall/Control/Card/Sheet`、`touchMin`、`buttonHeight`、`controlCompact`、`rowHeight`、`listRowHeight`、`sheetRowHeight`、`iconButton`、`icon` 等 token）。
+> - **布局修复**：设置页「外观」「更新策略」两行的分段控件此前 `fillMaxWidth` 占满整行并挤掉左侧标签，现统一为「标签在上、全宽分段控件在下」，与高级参数页 `ParamSegmentRow` 一致。
+> - **设计红线不变**：黑白极简、无外框卡片、无直角、能用动效说明就不写解释文字；模型采样逻辑、`AppSettings` schema v2 与克隆回跳未改动。
+> - **自动更新实测**：v1.2.0 覆盖安装包在模拟器上通过应用内「检查更新」发现 v1.2.1 → 下载 → 大小与 SHA-256 校验 → 跳转系统安装器 → 安装升级到 1.2.1（详见 8.1）。
+
+> **1.2.0 更新摘要**
 > - **极简去框、去直角、去解释文字**：主界面移除外框卡片、四角括线、hairline 分隔线与功能说明段落；分段器、按钮、开关轨道、滑块游标、进度与波形柱全面圆角/圆形化（`CircleShape` + 圆头柱），仅保留黑白灰 `fg`/`bg`/`tonal` 色阶，`danger` 仅用于错误、削波与破坏性操作；图标与图形按钮补齐不可见中文 `semantics` `contentDescription`。
 > - **合成台与底部胶囊导航**：底部三 tab 改为悬浮 `CircleShape` 胶囊，内部实心药丸由 `Animatable` + `spring` 平滑滑动并反色文字；二级页 push/pop 带视差位移与淡入淡出。编辑器改为无边框开放输入，只有文字时才淡入纯数字字数与圆形清空钮；中央 62dp 大圆钮在结果就绪态恒为播放/停止（外圈进度圆弧 + 完成涟漪），文字修改后在右侧「重新合成」圆钮弹出小圆点提示（无文字提示）；波形支持点按/拖动 seek（圆点播放头 + 光晕 + 悬浮时间胶囊），右上角保留 `Share` 与详情 `More` 小圆钮。
 > - **用动效替代文字说明**：声音面板改为 5 枚等宽音色胶囊 + 按真实 RBJ biquad 频响计算并弹簧形变的曲线（带巡航光珠，`ToneCurveMorph`）+ 语速节奏胶囊预览与音高正弦波预览；克隆参考音质用 7 根能量胶囊 `QualityMeter` 表达电平与削波；高级参数主页面只留胶囊分段器、数值胶囊与滑块，点参数旁 `ⓘ` 小圆钮才弹出带专属动效图形的圆角面板（17 种 `ParamVisualizer`，仅含范围/默认值/生效方式三行事实行，无段落解释文字）；NNAPI 不可用提示收敛为一行 tonal 小胶囊；版本行连点改为 7 个依次点亮的小圆点。`TonePreset.hint` 与 `ReferenceQuality.advice` 字段在数据模型中原样保留，未删除。
@@ -30,7 +37,7 @@
 
 ```bash
 # 1) 安装（任选其一）
-adb install -r dist/Audio8-TTS-1.2.0-release-debugsigned.apk
+adb install -r dist/Audio8-TTS-1.2.1-release-debugsigned.apk
 
 # 2) 从源码构建（Windows / Linux / macOS 通用）
 ./gradlew :app:assembleDebug          # 产物 app/build/outputs/apk/debug/app-debug.apk
@@ -181,13 +188,13 @@ core/      下载（ModelCatalog/ModelDownloadManager/HttpTransport）、硬件�
 
 ## 8. 验收与未验证边界
 
-### 8.1 构建与测试（1.2.0 最终源码，全部通过）
+### 8.1 构建与测试（1.2.1 最终源码，全部通过）
 
 | 项目 | 结果 |
 |---|---|
 | `:engine:test :core:test :app:testDebugUnitTest` | **245 tests，0 failures，0 errors，1 skipped**（分模块：engine 16 / core 177 / app 52；跳过项为依赖本机特定条件的 `NumpyNpyTest` 1 项） |
-| `:app:assembleRelease` | BUILD SUCCESSFUL（`app/build/outputs/apk/release/app-release.apk`；已复制到 `dist/Audio8-TTS-1.2.0-release-debugsigned.apk`，73,860,417 字节，SHA-256 `5c1263ddf53b5862ac0216a77b71de62d7e15953baebd4636e726e96249ae054`） |
-| `adb install -r dist/Audio8-TTS-1.2.0-release-debugsigned.apk` | Success（模拟器 emulator-5554，versionCode=3 / versionName=1.2.0，覆盖安装保留原有模型、音色、历史与高级参数解锁状态） |
+| `:app:assembleRelease` | BUILD SUCCESSFUL（`app/build/outputs/apk/release/app-release.apk`，versionCode=4 / versionName=1.2.1；已复制到 `dist/Audio8-TTS-1.2.1-release-debugsigned.apk`，73,860,417 字节，SHA-256 `56a077bc8184f0cfff8900bf7bfde008488815a228cd593b5e26ee0b4b560618`） |
+| `adb install -r dist/Audio8-TTS-1.2.1-release-debugsigned.apk`（v1.2.0 覆盖包）→ 应用内自动更新 | Success（模拟器 emulator-5554：先装 v1.2.0 (3) 覆盖包，v1.2.1 发布后应用内检查更新 → 下载 → SHA-256 校验 → 系统安装器升级到 versionCode=4 / versionName=1.2.1，见 8.3） |
 | release 包实机 UI 走查与截图 | 全部页面冷启动与切页正常：深色/浅色合成完成态、播放中扫亮与 seek 定位、声音面板、音色库、历史、模型管理、存储、高级参数与动效弹窗（`screenshots/v1.2/` 12 张实拍图） |
 | 首尾空格合成文本回归验证 | 输入以空格结尾的文本合成完成后，中央大圆钮正确保持「播放」态（修复 `trim` 比较导致的按钮错态）；修改文本后右侧「重新合成」圆钮出现小圆点提示 |
 
@@ -288,7 +295,7 @@ engine/                 推理引擎（纯 Kotlin/JVM，可独立测试）
 core/                   下载、硬件、音频处理、音色存储、应用更新核心（update/：版本比较、清单解析、续传下载与校验）
 dist/                   最终 release APK
 docs/                   模拟器真实合成样例 WAV
-screenshots/            关键页面截图（模拟器实拍；`mono/` 为黑白主题过程截图，`v1.1/` 为 1.1.0 截图，`v1.2/` 为 1.2.0 极简胶囊版实拍截图）
+screenshots/            关键页面截图（模拟器实拍；`mono/` 为黑白主题过程截图，`v1.1/` 为 1.1.0 截图，`v1.2/` 为 1.2.0 极简胶囊版实拍截图，`v1.2.1/` 为 1.2.1 排版与尺寸统一版实拍截图）
 licenses/               模型许可文本（0.1B 社区许可全文）
 scripts/build_model_catalog.py   生成模型清单（大小/SHA-256/源 revision）
 .research/              开发期资料：官方参考实现、模型权重、探测记录、构建日志（不参与 Gradle 构建；体积大，可按需删除）

@@ -502,7 +502,7 @@ private fun MonoBottomBar(
                 .fillMaxWidth()
                 .padding(horizontal = 44.dp)
                 .padding(top = 2.dp, bottom = 12.dp)
-                .height(52.dp)
+                .height(com.audio8.tts.ui.theme.MonoDimens.buttonHeight)
                 .clip(CircleShape)
                 .background(c.tonal),
         ) {

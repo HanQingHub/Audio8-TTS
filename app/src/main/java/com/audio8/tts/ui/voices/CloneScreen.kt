@@ -84,6 +84,7 @@ import com.audio8.tts.ui.components.RecordingWaveform
 import com.audio8.tts.ui.components.monoPlainClickable
 import com.audio8.tts.ui.isCloneReferencePlaying
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoMotion
 import com.audio8.tts.ui.theme.MonoTheme
 import com.audio8.tts.ui.theme.MonoType
@@ -152,14 +153,14 @@ fun CloneScreen(
                 actions = {
                     Box(
                         Modifier
-                            .padding(end = 14.dp)
+                            .padding(end = MonoDimens.spaceM)
                             .clip(CircleShape)
                             .background(c.tonal)
                             .semantics { contentDescription = "绑定模型 ${state.currentModel.shortName}" }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                            .padding(horizontal = MonoDimens.spaceM, vertical = MonoDimens.spaceXS),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(state.currentModel.shortName, style = MonoType.monoSmall, color = c.fgSecondary, maxLines = 1)
+                        Text(state.currentModel.shortName, style = MonoType.label, color = c.fgSecondary, maxLines = 1)
                     }
                 },
             )
@@ -169,7 +170,7 @@ fun CloneScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = MonoDimens.pageHorizontal),
             ) {
                 when {
                     clone.isRecording -> {
@@ -180,7 +181,7 @@ fun CloneScreen(
                             Spacer(Modifier.height(12.dp))
                             Text(
                                 text = formatTenthsClock(clone.recordingElapsedMs),
-                                style = MonoType.monoDisplay.copy(fontSize = 40.sp),
+                                style = MonoType.monoDisplay,
                                 color = c.fg,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
@@ -231,7 +232,7 @@ fun CloneScreen(
                                         ),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(MonoIcons.Stop, contentDescription = null, tint = c.bg, modifier = Modifier.size(24.dp))
+                                    Icon(MonoIcons.Stop, contentDescription = null, tint = c.bg, modifier = Modifier.size(MonoDimens.iconLarge))
                                 }
                             }
                             Spacer(Modifier.height(4.dp))
@@ -242,14 +243,14 @@ fun CloneScreen(
                         Column(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(34.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.Top,
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     val recEnabled = !clone.isImporting && !clone.isRequestingPermission
                                     Box(
                                         Modifier
-                                            .size(72.dp)
+                                            .size(64.dp)
                                             .clip(CircleShape)
                                             .background(if (recEnabled) c.fg else c.fg.copy(alpha = 0.25f))
                                             .monoClickable(
@@ -266,9 +267,9 @@ fun CloneScreen(
                                             ),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(MonoIcons.Mic, contentDescription = null, tint = c.bg, modifier = Modifier.size(28.dp))
+                                        Icon(MonoIcons.Mic, contentDescription = null, tint = c.bg, modifier = Modifier.size(MonoDimens.iconLarge))
                                     }
-                                    Spacer(Modifier.height(10.dp))
+                                    Spacer(Modifier.height(MonoDimens.spaceS))
                                     Text("录音", style = MonoType.meta, color = c.fgSecondary)
                                 }
 
@@ -276,7 +277,7 @@ fun CloneScreen(
                                     val impEnabled = !clone.isRecording && !clone.isImporting
                                     Box(
                                         Modifier
-                                            .size(72.dp)
+                                            .size(64.dp)
                                             .clip(CircleShape)
                                             .background(c.tonal)
                                             .monoClickable(
@@ -293,22 +294,22 @@ fun CloneScreen(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         if (clone.isImporting) {
-                                            MonoActivityIndicator(modifier = Modifier.size(24.dp), color = c.fg)
+                                            MonoActivityIndicator(modifier = Modifier.size(MonoDimens.iconLarge), color = c.fg)
                                         } else {
-                                            Icon(MonoIcons.Import, contentDescription = null, tint = c.fg, modifier = Modifier.size(27.dp))
+                                            Icon(MonoIcons.Import, contentDescription = null, tint = c.fg, modifier = Modifier.size(MonoDimens.iconLarge))
                                         }
                                     }
-                                    Spacer(Modifier.height(10.dp))
+                                    Spacer(Modifier.height(MonoDimens.spaceS))
                                     Text("导入", style = MonoType.meta, color = c.fgSecondary)
                                 }
                             }
 
                             if (clone.permissionDenied) {
-                                Spacer(Modifier.height(20.dp))
+                                Spacer(Modifier.height(MonoDimens.spaceL))
                                 Text("麦克风权限未开启", style = MonoType.label, color = c.danger)
-                                Spacer(Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    MonoSecondaryButton("重试", onClick = actions.onStartRecording, minHeight = 40.dp)
+                                Spacer(Modifier.height(MonoDimens.spaceS))
+                                Row(horizontalArrangement = Arrangement.spacedBy(MonoDimens.spaceM)) {
+                                    MonoSecondaryButton("重试", onClick = actions.onStartRecording)
                                     MonoSecondaryButton(
                                         "系统设置",
                                         onClick = {
@@ -320,7 +321,6 @@ fun CloneScreen(
                                                 context.startActivity(intent)
                                             }
                                         },
-                                        minHeight = 40.dp,
                                     )
                                 }
                             }
@@ -335,12 +335,12 @@ fun CloneScreen(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 68.dp),
+                                    .heightIn(min = MonoDimens.sheetRowHeight),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(
                                     Modifier
-                                        .size(52.dp)
+                                        .size(MonoDimens.touchMin)
                                         .clip(CircleShape)
                                         .background(playBtnBg)
                                         .semantics { contentDescription = if (playing) "停止试听参考音频" else "试听参考音频" }
@@ -351,22 +351,22 @@ fun CloneScreen(
                                         imageVector = if (playing) MonoIcons.Stop else MonoIcons.Play,
                                         contentDescription = null,
                                         tint = if (playing) c.bg else c.fg,
-                                        modifier = Modifier.size(21.dp),
+                                        modifier = Modifier.size(MonoDimens.icon),
                                     )
                                 }
-                                Spacer(Modifier.width(12.dp))
+                                Spacer(Modifier.width(MonoDimens.spaceM))
                                 Box(Modifier.weight(1f)) {
                                     PreviewWaveform(
                                         audioPath = clone.audio.path,
                                         isPlaying = playing,
                                         positionMs = if (playing) state.playback.positionMs else 0L,
                                         durationMs = duration,
-                                        height = 58.dp,
+                                        height = 56.dp,
                                         buckets = 52,
                                         onSeek = { f -> actions.onSeekPlayback(PlaybackTarget.CLONE_REFERENCE, f) },
                                     )
                                 }
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.width(MonoDimens.spaceM))
                                 Text(
                                     UiFormat.durationSec(duration),
                                     style = MonoType.monoSmall,
@@ -395,19 +395,19 @@ fun CloneScreen(
                                     contentDescription = "重录",
                                     onClick = actions.onStartRecording,
                                     enabled = !clone.isImporting && !clone.isEncoding,
-                                    size = 34.dp,
-                                    iconSize = 16.dp,
+                                    size = MonoDimens.iconButtonSmall,
+                                    iconSize = MonoDimens.iconSmall,
                                     tint = c.fgSecondary,
                                     filled = true,
                                 )
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(MonoDimens.spaceS))
                                 MonoIconButton(
                                     icon = MonoIcons.Import,
                                     contentDescription = "重新导入",
                                     onClick = actions.onImportReferenceAudio,
                                     enabled = !clone.isRecording && !clone.isImporting && !clone.isEncoding,
-                                    size = 34.dp,
-                                    iconSize = 16.dp,
+                                    size = MonoDimens.iconButtonSmall,
+                                    iconSize = MonoDimens.iconSmall,
                                     tint = c.fgSecondary,
                                     filled = true,
                                 )
@@ -457,7 +457,7 @@ fun CloneScreen(
                     Text(clone.error, style = MonoType.meta, color = c.danger, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 }
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(MonoDimens.spaceL))
 
                 MonoUnderlineField(
                     value = clone.referenceText,
@@ -469,10 +469,10 @@ fun CloneScreen(
                     enabled = !clone.isEncoding,
                 )
                 if (attemptedSave && clone.referenceText.isBlank()) {
-                    Text("请填写参考原文", style = MonoType.meta, color = c.danger, modifier = Modifier.padding(top = 4.dp))
+                    Text("请填写参考原文", style = MonoType.meta, color = c.danger, modifier = Modifier.padding(top = MonoDimens.spaceXS))
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(MonoDimens.spaceL))
                 MonoUnderlineField(
                     value = clone.name,
                     onValueChange = actions.onCloneNameChange,
@@ -483,14 +483,14 @@ fun CloneScreen(
                     enabled = !clone.isEncoding,
                 )
                 if (attemptedSave && clone.name.isBlank()) {
-                    Text("请填写音色名称", style = MonoType.meta, color = c.danger, modifier = Modifier.padding(top = 4.dp))
+                    Text("请填写音色名称", style = MonoType.meta, color = c.danger, modifier = Modifier.padding(top = MonoDimens.spaceXS))
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(MonoDimens.spaceXL))
             }
 
             Box(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 18.dp, top = 4.dp),
+                Modifier.fillMaxWidth().padding(horizontal = MonoDimens.pageHorizontal).padding(bottom = MonoDimens.spaceL, top = MonoDimens.spaceXS),
                 contentAlignment = Alignment.Center,
             ) {
                 MonoPrimaryButton(
@@ -509,7 +509,6 @@ fun CloneScreen(
                     modifier = Modifier.widthIn(min = 188.dp),
                     enabled = canSubmit,
                     progress = if (clone.isEncoding) clone.encodeProgress else null,
-                    minHeight = 52.dp,
                 )
             }
         }

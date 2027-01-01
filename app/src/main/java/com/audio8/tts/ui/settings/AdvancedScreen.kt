@@ -79,6 +79,7 @@ import com.audio8.tts.ui.components.ToneCurveMorph
 import com.audio8.tts.ui.components.monoClickable
 import com.audio8.tts.ui.isModelInstalled
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoMotion
 import com.audio8.tts.ui.theme.MonoTheme
 import com.audio8.tts.ui.theme.MonoType
@@ -141,7 +142,7 @@ fun AdvancedScreen(
             ),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().fillMaxSize()) {
+        Column(Modifier.widthIn(max = MonoDimens.maxContentWidth).fillMaxWidth().fillMaxSize()) {
             MonoTopBar(
                 title = "高级参数",
                 onBack = actions.onCloseAdvanced,
@@ -180,15 +181,15 @@ fun AdvancedScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
+                    .padding(horizontal = MonoDimens.pageHorizontal)
+                    .padding(bottom = MonoDimens.spaceXL),
             ) {
                 if (!state.config.importError.isNullOrBlank()) {
                     Text(
                         state.config.importError!!,
                         style = MonoType.meta,
                         color = c.danger,
-                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = MonoDimens.spaceM, bottom = 2.dp),
                     )
                 }
                 if (!state.config.importNotice.isNullOrBlank()) {
@@ -196,7 +197,7 @@ fun AdvancedScreen(
                         state.config.importNotice!!,
                         style = MonoType.monoSmall,
                         color = c.fgSecondary,
-                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = MonoDimens.spaceM, bottom = 2.dp),
                     )
                 }
 
@@ -428,26 +429,31 @@ fun AdvancedScreen(
                 enter = expandVertically(MonoMotion.expandSize) + fadeIn(MonoMotion.crossfade),
                 exit = shrinkVertically(MonoMotion.expandSize) + fadeOut(MonoMotion.crossfade),
             ) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 12.dp)) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = MonoDimens.pageHorizontal).padding(top = MonoDimens.spaceXS, bottom = MonoDimens.spaceM)) {
                     Row(
-                        Modifier.fillMaxWidth().clip(CircleShape).background(c.fg).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 6.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .background(c.fg)
+                            .heightIn(min = MonoDimens.rowHeight)
+                            .padding(horizontal = MonoDimens.pageHorizontal, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("待重载", style = MonoType.bodyMedium, color = c.bg, modifier = Modifier.weight(1f))
                         val canReload = !state.synthesis.phase.isActive
                         Box(
                             Modifier
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = MonoDimens.iconButton)
                                 .clip(CircleShape)
                                 .background(c.bg.copy(alpha = if (canReload) 1f else 0.6f))
                                 .monoPlainClickable(enabled = canReload, onClickLabel = "重载引擎") {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     actions.onReloadEngine()
                                 }
-                                .padding(horizontal = 22.dp, vertical = 12.dp),
+                                .padding(horizontal = MonoDimens.spaceXL, vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("重载", style = MonoType.label, color = c.fg, maxLines = 1, softWrap = false)
+                            Text("重载", style = MonoType.button, color = c.fg, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -477,25 +483,25 @@ fun AdvancedScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (key == AdvancedParamKey.BACKEND && state.hardware.nnapiAvailable != true) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(MonoDimens.spaceL))
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(c.tonal)
                         .semantics { contentDescription = state.hardware.nnapiNote ?: "NNAPI 不可用" }
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                        .padding(horizontal = MonoDimens.spaceL, vertical = MonoDimens.spaceS),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(c.fgSecondary))
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(MonoDimens.spaceS))
                     Text("当前设备未开放 NNAPI 加速", style = MonoType.label, color = c.fgSecondary, maxLines = 1)
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(MonoDimens.spaceL))
             MonoFactRow("范围", info.range, monoValue = false)
             MonoFactRow("默认值", info.defaultValue, monoValue = false)
             MonoFactRow("生效方式", info.applyMode.label, monoValue = false)
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(MonoDimens.spaceL))
             MonoSecondaryButton(
                 text = "恢复此项默认",
                 onClick = {
@@ -525,14 +531,14 @@ private fun quantizationMismatchText(state: Audio8UiState): String? {
 private fun ParamLabel(label: String, onInfo: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalMonoColors.current
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MonoType.label, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MonoType.bodyMedium, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
         MonoIconButton(
             icon = MonoIcons.Info,
             contentDescription = "查看 $label 说明",
             onClick = onInfo,
             tint = c.fgSecondary,
-            iconSize = 14.5.dp,
-            size = 30.dp,
+            iconSize = MonoDimens.iconSmall,
+            size = MonoDimens.iconButtonSmall,
         )
     }
 }
@@ -549,7 +555,7 @@ private fun ParamSegmentRow(
     preview: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalMonoColors.current
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = MonoDimens.spaceS)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ParamLabel(label, onInfo)
         }
@@ -563,11 +569,11 @@ private fun ParamSegmentRow(
             enabledOptions = enabledOptions,
         )
         if (preview != null) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(MonoDimens.spaceXS))
             preview()
         }
         if (footer != null) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(MonoDimens.spaceXS))
             Text(footer, style = MonoType.meta, color = c.danger, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -581,11 +587,11 @@ private fun ParamSwitchRow(
     onInfo: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp),
+        Modifier.fillMaxWidth().heightIn(min = MonoDimens.rowHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ParamLabel(label, onInfo, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(MonoDimens.spaceS))
         MonoSwitch(checked = checked, onCheckedChange = onCheckedChange, contentDescription = label)
     }
 }
@@ -601,22 +607,22 @@ private fun SeedRow(
     val haptics = LocalHapticFeedback.current
     var dialogOpen by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = MonoDimens.spaceS)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ParamLabel(label, onInfo, modifier = Modifier.weight(1f))
             Box(
                 Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = MonoDimens.controlCompact)
                     .widthIn(min = 88.dp)
                     .clip(CircleShape)
                     .background(c.tonal)
                     .monoPlainClickable(onClickLabel = "输入随机种子") { dialogOpen = true }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = MonoDimens.spaceM, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(seed.toString(), style = MonoType.monoValue, color = c.fg, maxLines = 1)
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(MonoDimens.spaceS))
             MonoIconButton(
                 icon = MonoIcons.Minus,
                 contentDescription = "减小 seed",
@@ -625,8 +631,6 @@ private fun SeedRow(
                     onSeedChange((seed - 1L).coerceAtLeast(0L))
                 },
                 enabled = seed > 0L,
-                iconSize = 17.dp,
-                size = 38.dp,
                 tint = c.fgSecondary,
                 filled = true,
             )
@@ -638,8 +642,6 @@ private fun SeedRow(
                     onSeedChange((seed + 1L).coerceAtMost(4294967295L))
                 },
                 enabled = seed < 4294967295L,
-                iconSize = 17.dp,
-                size = 38.dp,
                 tint = c.fgSecondary,
                 filled = true,
             )

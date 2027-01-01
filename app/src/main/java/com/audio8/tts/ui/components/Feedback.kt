@@ -38,6 +38,7 @@ import com.audio8.tts.ui.UiMessage
 import com.audio8.tts.ui.UiMessageAction
 import com.audio8.tts.ui.UiMessageKind
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoMotion
 import com.audio8.tts.ui.theme.MonoType
 import com.audio8.tts.ui.theme.MonoWidthContainer
@@ -76,36 +77,36 @@ fun GlobalMessageHost(
         var expanded by remember(m.id) { mutableStateOf(false) }
         val hasAction = m.action != UiMessageAction.NONE && !m.actionLabel.isNullOrBlank()
 
-        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 4.dp)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = MonoDimens.pageHorizontal).padding(vertical = MonoDimens.spaceXS)) {
             MonoWidthContainer {
-                val bubbleShape = RoundedCornerShape(26.dp)
+                val bubbleShape = RoundedCornerShape(MonoDimens.radiusCard)
                 Row(
                     modifier = Modifier
                         .shadow(12.dp, bubbleShape, clip = false)
                         .clip(bubbleShape)
                         .background(c.surface)
-                        .padding(start = 15.dp, end = 4.dp),
+                        .padding(start = MonoDimens.spaceL, end = MonoDimens.spaceXS),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     MonoPulseDot(
                         pulsing = m.kind == UiMessageKind.ERROR,
                         color = if (m.kind == UiMessageKind.ERROR) c.danger else c.fg,
-                        coreSize = 7.dp,
+                        coreSize = 6.dp,
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(MonoDimens.spaceM))
                     Text(
                         text = m.text,
-                        style = com.audio8.tts.ui.theme.MonoType.label,
+                        style = MonoType.label,
                         color = c.fg,
                         maxLines = if (expanded) 8 else 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f)
                             .clickable(enabled = m.text.length > 18) { expanded = !expanded }
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = MonoDimens.spaceM),
                     )
                     if (hasAction) {
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(MonoDimens.spaceXS))
                         MonoTextButton(
                             text = m.actionLabel.orEmpty(),
                             onClick = {
@@ -125,8 +126,8 @@ fun GlobalMessageHost(
                         contentDescription = "关闭提示",
                         onClick = { actions.onDismissMessage(m.id) },
                         tint = c.fgSecondary,
-                        iconSize = 16.dp,
-                        size = 34.dp,
+                        iconSize = MonoDimens.iconSmall,
+                        size = MonoDimens.iconButtonSmall,
                     )
                 }
             }

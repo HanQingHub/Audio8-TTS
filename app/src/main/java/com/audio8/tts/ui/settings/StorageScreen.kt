@@ -41,6 +41,7 @@ import com.audio8.tts.ui.components.MonoInfoSheet
 import com.audio8.tts.ui.components.MonoSecondaryButton
 import com.audio8.tts.ui.components.MonoTopBar
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoType
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -72,7 +73,7 @@ fun StorageScreen(
             ),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
+        Column(Modifier.widthIn(max = MonoDimens.maxContentWidth).fillMaxSize()) {
             MonoTopBar(title = "存储空间", onBack = onBack)
 
             Column(
@@ -80,15 +81,15 @@ fun StorageScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 12.dp, bottom = 28.dp),
+                    .padding(horizontal = MonoDimens.pageHorizontal)
+                    .padding(top = MonoDimens.spaceM, bottom = MonoDimens.spaceXL),
             ) {
                 val mW by animateFloatAsState((u.modelsBytes ?: 0L).toFloat(), MonoMotion.liquid, label = "storageModels")
                 val vW by animateFloatAsState((u.voicesBytes ?: 0L).toFloat(), MonoMotion.liquid, label = "storageVoices")
                 val hW by animateFloatAsState((u.historyBytes ?: 0L).toFloat(), MonoMotion.liquid, label = "storageHistory")
                 val cW by animateFloatAsState((u.cacheBytes ?: 0L).toFloat(), MonoMotion.liquid, label = "storageCache")
                 androidx.compose.foundation.Canvas(
-                    Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp).height(14.dp),
+                    Modifier.fillMaxWidth().padding(top = MonoDimens.spaceS, bottom = MonoDimens.spaceL).height(14.dp),
                 ) {
                     val totalW = mW + vW + hW + cW
                     val barH = size.height
@@ -124,20 +125,20 @@ fun StorageScreen(
                 StorageFact("克隆音色", u.voicesBytes, alpha = 0.56f)
                 StorageFact("历史音频", u.historyBytes, alpha = 0.32f)
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    Modifier.fillMaxWidth().heightIn(min = MonoDimens.rowHeight),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(c.fg.copy(alpha = 0.16f)))
-                        Spacer(Modifier.width(9.dp))
-                        Text("缓存与输出", style = MonoType.label, color = c.fg, maxLines = 1)
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(c.fg.copy(alpha = 0.16f)))
+                        Spacer(Modifier.width(MonoDimens.spaceS))
+                        Text("缓存与输出", style = MonoType.bodyMedium, color = c.fg, maxLines = 1)
                         MonoIconButton(
                             icon = MonoIcons.Info,
                             contentDescription = "缓存说明",
                             onClick = { showCacheInfo = true },
                             tint = c.fgTertiary,
-                            iconSize = 13.dp,
-                            size = 30.dp,
+                            iconSize = MonoDimens.iconSmall,
+                            size = MonoDimens.iconButtonSmall,
                         )
                     }
                     Text(
@@ -147,11 +148,11 @@ fun StorageScreen(
                         maxLines = 1,
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(MonoDimens.spaceXS))
                 StorageFact("合计", u.totalBytes)
                 StorageFact("设备可用存储", state.hardware.availableStorageBytes)
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(MonoDimens.spaceXL))
                 MonoSecondaryButton(
                     text = "清空历史记录",
                     onClick = { confirmClear = true },
@@ -191,15 +192,15 @@ fun StorageScreen(
 private fun StorageFact(label: String, bytes: Long?, alpha: Float? = null) {
     val c = LocalMonoColors.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp),
+        Modifier.fillMaxWidth().heightIn(min = MonoDimens.rowHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             if (alpha != null) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(c.fg.copy(alpha = alpha)))
-                Spacer(Modifier.width(9.dp))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(c.fg.copy(alpha = alpha)))
+                Spacer(Modifier.width(MonoDimens.spaceS))
             }
-            Text(label, style = MonoType.label, color = if (alpha != null) c.fg else c.fgSecondary, maxLines = 1)
+            Text(label, style = MonoType.bodyMedium, color = if (alpha != null) c.fg else c.fgSecondary, maxLines = 1)
         }
         Text(bytes?.let { UiFormat.bytes(it) } ?: "—", style = MonoType.mono, color = c.fg, maxLines = 1)
     }

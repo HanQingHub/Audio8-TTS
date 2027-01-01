@@ -67,6 +67,7 @@ import com.audio8.tts.ui.canSynthesize
 import com.audio8.tts.ui.resultReady
 import com.audio8.tts.ui.theme.LocalAnimationsEnabled
 import com.audio8.tts.ui.theme.LocalMonoColors
+import com.audio8.tts.ui.theme.MonoDimens
 import com.audio8.tts.ui.theme.MonoEasing
 import com.audio8.tts.ui.theme.MonoMotion
 import com.audio8.tts.ui.theme.MonoType
@@ -320,32 +321,32 @@ fun SynthWaveStage(
 
     Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().height(34.dp),
+            Modifier.fillMaxWidth().height(MonoDimens.iconButtonSmall),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StudioStatusOrb(
                 phase = phase,
                 level = syn.amplitudes.lastOrNull() ?: 0f,
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(MonoDimens.iconLarge)
                     .semantics { contentDescription = phaseLabel },
             )
             Spacer(Modifier.weight(1f))
             Text(
                 text = rightReadout,
-                style = MonoType.monoSmall.copy(fontSize = 12.5.sp),
+                style = MonoType.monoSmall,
                 color = c.fgSecondary,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(horizontal = 6.dp),
+                modifier = Modifier.padding(horizontal = MonoDimens.spaceS),
             )
             if (state.resultReady) {
                 MonoIconButton(
                     icon = MonoIcons.Share,
                     contentDescription = "分享音频",
                     onClick = { if (!state.synthesis.phase.isActive) actions.onShareResult() },
-                    size = 34.dp,
-                    iconSize = 16.dp,
+                    size = MonoDimens.iconButtonSmall,
+                    iconSize = MonoDimens.iconSmall,
                     tint = if (state.synthesis.phase.isActive) c.fgTertiary else c.fgSecondary,
                 )
             }
@@ -354,8 +355,8 @@ fun SynthWaveStage(
                     icon = MonoIcons.More,
                     contentDescription = "合成详情",
                     onClick = onOpenDetails,
-                    size = 34.dp,
-                    iconSize = 17.dp,
+                    size = MonoDimens.iconButtonSmall,
+                    iconSize = MonoDimens.iconSmall,
                     tint = c.fgSecondary,
                 )
             }
@@ -464,8 +465,8 @@ fun SynthWaveStage(
                     contentDescription = "重试合成",
                     onClick = { actions.onSynthesize() },
                     enabled = state.canSynthesize,
-                    size = 38.dp,
-                    iconSize = 18.dp,
+                    size = MonoDimens.iconButtonSmall,
+                    iconSize = MonoDimens.iconSmall,
                     tint = c.fg,
                     filled = true,
                 )
